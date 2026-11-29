@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.abusaeedbd.unseen"
         minSdk = 29 // Android 10: needed to see which app made each request
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.3.5"
+        versionCode = 10
+        versionName = "0.3.6"
     }
 
     // Release signing comes from environment variables (GitHub Secrets on the release
@@ -62,6 +62,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Frosted-glass blur behind the tab bar (Apache-2.0). 1.1.1 matches Compose 1.7 + Kotlin 2.0.21.
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
 }

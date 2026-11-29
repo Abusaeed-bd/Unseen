@@ -29,9 +29,24 @@ object AppNames {
         return packageByUid.getOrPut(uid) {
             when (uid) {
                 Process.SYSTEM_UID -> "android"
-                else -> context.packageManager.getPackagesForUid(uid)?.firstOrNull() ?: "uid:$uid"
+                else -> packagesFor(context, uid)
+                    // A cloned / dual app (second "user", e.g. user 999) has the same app id as
+                    // the original, but Android won't let us ask about that user directly.
+                    ?: packagesFor(context, uid % PER_USER_RANGE)
+                    ?: "uid:$uid"
             }
         }
+    }
+
+    /** Linux uids are userId * 100000 + appId. */
+    private const val PER_USER_RANGE = 100_000
+
+    private fun packagesFor(context: Context, uid: Int): String? = try {
+        context.packageManager.getPackagesForUid(uid)?.firstOrNull()
+    } catch (e: SecurityException) {
+        null
+    } catch (e: RuntimeException) {
+        null
     }
 
     /** The real package behind a key, without the "probably" prefix. */

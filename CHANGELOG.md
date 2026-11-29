@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.6 (draft)
+
+**Fix**
+- Unseen could stop with a crash when a cloned or "dual" app (a second copy of an app,
+  kept by Android as another user) was blocked. Android doesn't let other apps ask about
+  that copy, so Unseen now credits it to the original app instead.
+- Counting a blocked request can no longer stop protection, even if something unexpected
+  goes wrong.
+
+**New**
+- Light mode. Settings → Appearance: Dark, Light or Same as phone. Unseen still starts dark.
+- Floating frosted-glass tab bar: icons only, the open tab sits in a violet circle, and the
+  screen blurs softly behind it as you scroll (real blur on Android 12 and newer; a solid
+  glass colour on older phones). Uses the Haze library by Chris Banes (Apache-2.0).
+
+**Design polish**
+- Text no longer has extra letter spacing or tall gaps between lines.
+- Apps and Settings now have dot-matrix titles, like Overview.
+- Pause, Resume and Check link buttons have icons; the protection pill's line is shorter
+  so it isn't cut off.
+- The ring on Today now shows how much of today so far protection was running.
+- "1 company kept out" instead of "1 companies".
+- Security check lists only apps worth a look; apps with no warning signs are folded into
+  one row you can open.
+
 ## 0.3.5
 
 **New look**

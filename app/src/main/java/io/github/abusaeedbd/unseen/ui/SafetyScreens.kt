@@ -83,7 +83,7 @@ fun IosTextInput(
             onValueChange = onChange,
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else 5,
-            textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+            textStyle = TextStyle(color = Fg, fontSize = 15.sp),
             cursorBrush = SolidColor(Accent),
             keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth(),
@@ -112,7 +112,7 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp)
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Fg.copy(alpha = 0.25f)))
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -144,7 +144,7 @@ fun ConfirmDialog(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(title, color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 Text(text, color = Label2, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
             }
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
@@ -183,7 +183,7 @@ fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) 
             .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(message, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(message, color = Fg, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
             "Undo",
             color = AccentSoft,
@@ -202,7 +202,7 @@ private fun Bullet(text: String, color: Color = Accent) {
     Row(Modifier.padding(vertical = 3.dp)) {
         Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(10.dp))
-        Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp)
+        Text(text, color = Fg.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 19.sp)
     }
 }
 
@@ -270,7 +270,7 @@ fun KeepRunningSheet(actions: ScreenActions) {
         onPauseOrDispose { }
     }
     BottomSheet(onDismiss = actions.dismissKeepRunning) {
-        Text("Keep Unseen running", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Keep Unseen running", color = Fg, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(
             (if (SetupHelp.brand() == SetupHelp.Brand.OTHER) "Your phone" else "A ${SetupHelp.brand().title} phone") +
                 " may stop Unseen to save battery, and then trackers get through. Unseen itself uses very little battery.",
@@ -282,7 +282,7 @@ fun KeepRunningSheet(actions: ScreenActions) {
         Spacer(Modifier.height(16.dp))
         IosGroup {
             Column(Modifier.padding(16.dp)) {
-                Text("1. Let Unseen run in the background", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("1. Let Unseen run in the background", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (ignoring) "Done: Android lets Unseen run." else "Android will ask once. Tap \"Allow\".",
                     color = if (ignoring) IosGreen else Label2,
@@ -296,7 +296,7 @@ fun KeepRunningSheet(actions: ScreenActions) {
             }
             IosHairline()
             Column(Modifier.padding(16.dp)) {
-                Text("2. Your phone's own settings", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("2. Your phone's own settings", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 SetupHelp.steps().forEach { Bullet(it) }
                 Spacer(Modifier.height(10.dp))
@@ -304,7 +304,7 @@ fun KeepRunningSheet(actions: ScreenActions) {
             }
             IosHairline()
             Column(Modifier.padding(16.dp)) {
-                Text("3. Turn on Always-on", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("3. Turn on Always-on", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Android's VPN settings → gear next to Unseen → Always-on VPN. Leave \"Block connections without VPN\" off.",
                     color = Label2,
@@ -342,7 +342,7 @@ fun DataPackSheet(onDismiss: () -> Unit, onSaved: () -> Unit) {
     val g = gb.toIntOrNull()
     val valid = p != null && g != null && p in 1..100_000 && g in 1..10_000
     BottomSheet(onDismiss = onDismiss) {
-        Text("Your mobile data pack", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Your mobile data pack", color = Fg, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(
             "Unseen uses this to show, in taka, roughly how much mobile data blocking saved you. Only mobile data counts, not Wi-Fi.",
             color = Label2,
@@ -461,7 +461,7 @@ private fun VerdictCard(v: LinkChecker.Verdict) {
         v.host?.let {
             Text(
                 it,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Fg.copy(alpha = 0.85f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -553,13 +553,31 @@ fun SecurityCheckScreen(onBack: () -> Unit, actions: ScreenActions) {
                                 check > 0 -> "$check ${if (check == 1) "app is" else "apps are"} worth a look"
                                 else -> "Nothing unusual found"
                             },
-                            color = Color.White,
+                            color = Fg,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-                list.forEach { FindingCard(it, actions) }
+                val needsLook = list.filter { it.risk != SecurityCheck.Risk.OK }
+                val known = list.filter { it.risk == SecurityCheck.Risk.OK }
+                needsLook.forEach { FindingCard(it, actions) }
+                if (known.isNotEmpty()) {
+                    var showKnown by remember { mutableStateOf(false) }
+                    IosGroup {
+                        IosRow(onClick = { showKnown = !showKnown }, trailing = {
+                            Text(if (showKnown) "Hide" else "Show", color = Label2, fontSize = 13.sp)
+                        }) {
+                            Text("No warning signs", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "${known.size} ${if (known.size == 1) "app has" else "apps have"} this access, mostly built into your phone. Tap to see them",
+                                color = Label2,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    if (showKnown) known.forEach { FindingCard(it, actions) }
+                }
                 if (list.isEmpty()) {
                     Text("No apps have this kind of access.", color = Label2, fontSize = 13.sp)
                 }
@@ -585,7 +603,7 @@ private fun FindingCard(f: SecurityCheck.Finding, actions: ScreenActions) {
                 AppIcon(f.packageName, 40.dp, 11.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(f.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.label, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(f.access.joinToString(" · ") { it.title }, color = Label2, fontSize = 12.sp)
                 }
                 Box(

@@ -79,6 +79,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abusaeedbd.unseen.R
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import io.github.abusaeedbd.unseen.data.AppNames
 import io.github.abusaeedbd.unseen.data.CrashLog
 import io.github.abusaeedbd.unseen.data.EventLog
@@ -157,8 +162,9 @@ fun UnseenScreen(actions: ScreenActions) {
                     onboarded = true
                 }
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f)) {
+                val hazeState = remember { HazeState() }
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().haze(hazeState)) {
                         val pkg = detailFor
                         when {
                             page == "security" -> SecurityCheckScreen(onBack = { page = null }, actions = actions)
@@ -177,7 +183,9 @@ fun UnseenScreen(actions: ScreenActions) {
                             else -> SettingsScreen(actions, onOpenPage = { page = it }, onSetDataPack = { showDataPack = true })
                         }
                     }
-                    if (detailFor == null && page == null) TabBar(tab) { tab = it }
+                    if (detailFor == null && page == null) {
+                        TabBar(tab, hazeState, Modifier.align(Alignment.BottomCenter)) { tab = it }
+                    }
                 }
             }
             if (actions.consentExplainer.value) {
@@ -202,34 +210,49 @@ fun UnseenScreen(actions: ScreenActions) {
     }
 }
 
+/** Room left under scrolling tab screens so the floating bar never hides the last row. */
+private val TabBarSpace = 112.dp
+
+/** Floating frosted-glass tab bar: icons only, the open tab sits in a violet circle. */
 @Composable
-private fun TabBar(current: Tab, onSelect: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(IosBlack)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Grouped))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tab.entries.forEach { item ->
-                val active = item == current
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (active) Accent else Color.Transparent)
-                        .clickable(role = Role.Tab, onClickLabel = item.title) { onSelect(item) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        item.title.uppercase(),
-                        color = if (active) Color.White else Color(0xFF8A8A8A),
-                        fontSize = 12.sp,
-                        fontFamily = Mono,
-                        letterSpacing = 1.sp,
-                    )
-                }
+private fun TabBar(current: Tab, hazeState: HazeState, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .padding(bottom = 16.dp)
+            .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .hazeChild(
+                state = hazeState,
+                style = HazeStyle(
+                    backgroundColor = IosBlack,
+                    tint = HazeTint(Glass),
+                    blurRadius = 28.dp,
+                    noiseFactor = 0.08f,
+                    fallbackTint = HazeTint(Glass.copy(alpha = 0.96f)),
+                ),
+            )
+            .border(0.75.dp, GlassEdge, shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tab.entries.forEach { item ->
+            val active = item == current
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(if (active) Accent else Color.Transparent)
+                    .clickable(role = Role.Tab, onClickLabel = item.title) { onSelect(item) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(item.icon),
+                    contentDescription = item.title,
+                    tint = if (active) Color.White else Fg,
+                    modifier = Modifier.size(26.dp),
+                )
             }
         }
     }
@@ -272,7 +295,7 @@ private fun WelcomePoint(title: String, body: String) {
         Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(Accent))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(body, color = Label2, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
@@ -329,7 +352,7 @@ private fun HomeScreen(
             .fillMaxSize()
             .background(IosBlack)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 32.dp)
+            .padding(bottom = TabBarSpace)
     ) {
         // Header: settings button, then the dot wordmark
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.End) {
@@ -341,7 +364,7 @@ private fun HomeScreen(
                     .clickable(role = Role.Button, onClickLabel = "Settings", onClick = onOpenSettings),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = Fg, modifier = Modifier.size(20.dp))
             }
         }
         DotText("UNSEEN", dot = 5.dp, modifier = Modifier.padding(start = 24.dp, top = 20.dp))
@@ -375,7 +398,7 @@ private fun HomeScreen(
                 if (state != Protection.OFF) {
                     SmallPill(
                         text = if (state == Protection.PAUSED) "Resume" else "Pause 10m",
-                        icon = if (state == Protection.PAUSED) R.drawable.ic_chevron_right else null,
+                        icon = if (state == Protection.PAUSED) R.drawable.ic_play else R.drawable.ic_pause,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (state == Protection.PAUSED) {
@@ -385,7 +408,7 @@ private fun HomeScreen(
                         },
                     )
                 }
-                SmallPill(text = "Check link", icon = null, modifier = Modifier.weight(1f), onClick = { onOpenPage("link") })
+                SmallPill(text = "Check link", icon = R.drawable.ic_link, modifier = Modifier.weight(1f), onClick = { onOpenPage("link") })
             }
             if (state != Protection.OFF) {
                 Text(
@@ -414,7 +437,7 @@ private fun HomeScreen(
                                     fontSize = 14.sp,
                                 )
                             }
-                            DotRing(fraction = minutes / 1440f, on = if (state == Protection.ON) Accent else SoftWhite)
+                            DotRing(fraction = minutes / minutesSinceMidnight().toFloat(), on = if (state == Protection.ON) Accent else SoftWhite)
                         }
                         Spacer(Modifier.height(18.dp))
                         IosHairline(0.dp)
@@ -422,10 +445,10 @@ private fun HomeScreen(
                         Row {
                             MiniStat("%,d".format(today.trackers), "Trackers", Modifier.weight(1f))
                             MiniStat("%,d".format(today.ads), "Ads", Modifier.weight(1f))
-                            MiniStat("%,d".format(today.scams), "Scam sites", Modifier.weight(1f), if (today.scams > 0) Danger else Color.White)
+                            MiniStat("%,d".format(today.scams), "Scam sites", Modifier.weight(1f), if (today.scams > 0) Danger else Fg)
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(
                             "Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once.",
                             color = Label2,
@@ -456,16 +479,16 @@ private fun HomeScreen(
                         .clickable(role = Role.Button, onClickLabel = "Set data pack price", onClick = onSetDataPack)
                         .padding(18.dp)
                 ) {
-                    Text("SAVED · MONTH", color = Color(0xFF555555), fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                    Text("SAVED · MONTH", color = PaperInk.copy(alpha = 0.6f), fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
                     if (monthTaka != null) {
-                        DotText(Savings.format(monthTaka), dot = 4.dp, color = Color.Black)
+                        DotText(Savings.format(monthTaka), dot = 4.dp, color = PaperInk)
                         Spacer(Modifier.height(8.dp))
-                        Text("mobile data at your pack's price, about", color = Color(0xFF444444), fontSize = 12.sp, lineHeight = 16.sp)
+                        Text("mobile data at your pack's price, about", color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
                     } else {
-                        Text("See it in taka", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("See it in taka", color = PaperInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
-                        Text("Tap to add your data pack price", color = Color(0xFF444444), fontSize = 12.sp, lineHeight = 16.sp)
+                        Text("Tap to add your data pack price", color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
                 Column(
@@ -491,7 +514,7 @@ private fun HomeScreen(
                             n == 1 -> "1 app worth a look"
                             else -> "$n apps worth a look"
                         },
-                        color = Color.White,
+                        color = Fg,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 22.sp,
@@ -506,8 +529,8 @@ private fun HomeScreen(
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("LAST 7 DAYS", color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
-                        Text("%,d blocked".format(week.counts.total), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                        Text("${week.companies} companies kept out · about ${formatBytes(week.counts.dataSavedBytes)} saved", color = Label2, fontSize = 12.sp)
+                        Text("%,d blocked".format(week.counts.total), color = Fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        Text("${week.companies} ${if (week.companies == 1) "company" else "companies"} kept out · about ${formatBytes(week.counts.dataSavedBytes)} saved", color = Label2, fontSize = 12.sp)
                     }
                     if (week.counts.total > 0) {
                         Spacer(Modifier.width(12.dp))
@@ -558,11 +581,11 @@ private fun TopAppRow(pkg: String, count: Int, subtitle: String?, onClick: () ->
         AppIcon(pkg, 36.dp, 10.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(AppNames.label(context, pkg), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(AppNames.label(context, pkg), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, color = Label2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         grade?.let { GradeBadge(it.letter, 24.dp, 7.dp) }
-        Text("$count", color = Color(0xFFE0E0E0), fontSize = 15.sp, fontFamily = Mono, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 40.dp))
+        Text("$count", color = Fg.copy(alpha = 0.88f), fontSize = 15.sp, fontFamily = Mono, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 40.dp))
         Spacer(Modifier.width(6.dp))
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = Label3, modifier = Modifier.size(14.dp))
     }
@@ -611,17 +634,17 @@ private fun ProtectionPill(state: Protection, countdown: String?, onClick: () ->
                     Protection.PAUSED -> "Paused · ${countdown ?: ""}"
                     Protection.OFF -> "Not protected"
                 },
-                color = Color.White,
+                color = if (on) Color.White else Fg,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 when (state) {
-                    Protection.ON -> "Trackers can't see you · tap to turn off"
-                    Protection.PAUSED -> "Everything is let through · tap to resume"
+                    Protection.ON -> "Tap to turn off"
+                    Protection.PAUSED -> "Tap to resume now"
                     Protection.OFF -> "Tap to turn protection on"
                 },
-                color = Color.White.copy(alpha = 0.65f),
+                color = (if (on) Color.White else Fg).copy(alpha = 0.65f),
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -642,15 +665,15 @@ private fun SmallPill(text: String, icon: Int?, modifier: Modifier = Modifier, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(painterResource(icon), contentDescription = null, tint = Fg, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
-private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Color.White) {
+private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Fg) {
     Column(modifier) {
         Text(value, color = color, fontSize = 20.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
         Text(label, color = Label2, fontSize = 12.sp)
@@ -692,7 +715,7 @@ private fun ProtectionOrb(state: Protection, onClick: () -> Unit) {
                 .border(1.dp, IosOrange.copy(alpha = 0.45f), CircleShape)
             Protection.OFF -> Modifier
                 .background(Grouped, CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                .border(1.dp, Fg.copy(alpha = 0.10f), CircleShape)
         }
         Box(
             Modifier
@@ -752,7 +775,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
         item {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    LargeTitle("Apps", Modifier.weight(1f))
+                    Box(Modifier.weight(1f)) { DotText("APPS", dot = 5.dp) }
                     if (list != null) {
                         Text(
                             "${list.count { it.packageName !in paused }} of ${list.size} protected",
@@ -810,7 +833,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 IosFooter("Banking apps like bKash, Nagad and Rocket are paused by default so they keep working.")
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(TabBarSpace))
             }
         }
     }
@@ -848,7 +871,7 @@ private fun AppListRow(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(app.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(app.label, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     grade?.let {
                         Spacer(Modifier.width(8.dp))
                         GradeBadge(it.letter, 20.dp, 6.dp)
@@ -922,7 +945,7 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                 AppIcon(packageName, 56.dp, 15.dp)
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text(label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(label, color = Fg, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (total == 1) "1 request blocked today" else "$total requests blocked today", color = Label2, fontSize = 13.sp)
                 }
             }
@@ -934,7 +957,7 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                             GradeBadge(g.letter, 56.dp, 14.dp)
                             Spacer(Modifier.width(14.dp))
                             Column {
-                                Text("Privacy grade ${g.letter}", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text("Privacy grade ${g.letter}", color = Fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 Text("Score ${g.score} / 100 · last 7 days", color = Label2, fontSize = 13.sp)
                             }
                         }
@@ -1116,7 +1139,7 @@ private fun DomainRow(
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = if (dangerous) IosOrange else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = if (dangerous) IosOrange else Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     if (allowed) {
                         Spacer(Modifier.width(8.dp))
                         Box(
@@ -1136,7 +1159,7 @@ private fun DomainRow(
         }
         Text(
             domain,
-            color = Color.White.copy(alpha = 0.8f),
+            color = Fg.copy(alpha = 0.8f),
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             maxLines = 1,
@@ -1167,7 +1190,7 @@ private fun LabelledLine(label: String, value: String) {
     Text(
         buildAnnotatedString {
             withStyle(SpanStyle(color = Label2)) { append(label) }
-            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) { append(value) }
+            withStyle(SpanStyle(color = Fg, fontWeight = FontWeight.Medium)) { append(value) }
         },
         fontSize = 13.sp,
         lineHeight = 18.sp,
@@ -1177,7 +1200,7 @@ private fun LabelledLine(label: String, value: String) {
 /** Frosted top bar with "‹ Back" and a centred title. */
 @Composable
 internal fun NavBar(title: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color(0xC7121214))) {
+    Column(Modifier.fillMaxWidth().background(IosBlack)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
             Row(
                 Modifier
@@ -1192,7 +1215,7 @@ internal fun NavBar(title: String, onBack: () -> Unit) {
             }
             Text(
                 title,
-                color = Color.White,
+                color = Fg,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1200,7 +1223,7 @@ internal fun NavBar(title: String, onBack: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center).widthIn(max = 200.dp),
             )
         }
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.12f)))
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Fg.copy(alpha = 0.12f)))
     }
 }
 
@@ -1242,10 +1265,24 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             .fillMaxSize()
             .background(IosBlack)
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = TabBarSpace),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        LargeTitle("Settings", Modifier.padding(horizontal = 4.dp))
+        DotText("SETTINGS", dot = 5.dp, modifier = Modifier.padding(start = 8.dp, top = 24.dp))
+
+        // Appearance
+        Column {
+            IosSectionHeader("Appearance")
+            val labels = mapOf("dark" to "Dark", "light" to "Light", "system" to "Same as phone")
+            IosSegmented(
+                options = labels.values.toList(),
+                selected = labels[Appearance.mode] ?: "Dark",
+                onSelect = { label ->
+                    val mode = labels.entries.first { it.value == label }.key
+                    Appearance.set(context, mode)
+                },
+            )
+        }
 
         // What to block
         Column {
@@ -1318,7 +1355,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             Spacer(Modifier.height(12.dp))
             IosGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Keep Unseen always on", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Keep Unseen always on", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
                             state != Protection.ON -> "Turn protection on to check this setting."
@@ -1332,9 +1369,9 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     Text(
                         buildAnnotatedString {
                             append("Android keeps this under \"VPN\" in Settings, the name it uses for any app that filters connections. There: tap the gear next to ")
-                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) { append("Unseen") }
+                            withStyle(SpanStyle(color = Fg, fontWeight = FontWeight.Medium)) { append("Unseen") }
                             append(" → turn on ")
-                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) { append("\"Always-on VPN\"") }
+                            withStyle(SpanStyle(color = Fg, fontWeight = FontWeight.Medium)) { append("\"Always-on VPN\"") }
                             append(". Leave ")
                             withStyle(SpanStyle(color = IosOrange, fontWeight = FontWeight.Medium)) { append("\"Block connections without VPN\" OFF") }
                             append(", or your internet will stop.")
@@ -1370,22 +1407,22 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             IosSectionHeader("Safety tools")
             IosGroup {
                 IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
-                    Text("Security check", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Security check", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text("Apps that can read your screen, notifications or typing", color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = { onOpenPage("link") }, trailing = { Chevron() }) {
-                    Text("Check a link", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Check a link", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text("Find out if a link is a known scam before opening it", color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = actions.showKeepRunning, trailing = { Chevron() }) {
-                    Text("Keep Unseen running", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Keep Unseen running", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text("Stop your phone from turning protection off to save battery", color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = onSetDataPack, trailing = { Chevron() }) {
-                    Text("Mobile data pack", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Mobile data pack", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
                         if (Prefs.packPriceTaka(context) > 0) "৳${Prefs.packPriceTaka(context)} for ${Prefs.packGb(context)} GB · shows savings in taka"
                         else "Set your pack's price to see savings in taka",
@@ -1405,7 +1442,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 }
                 allowed.forEachIndexed { index, domain ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(domain, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(domain, color = Fg, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
                             "Block again",
                             color = AccentSoft,
@@ -1447,7 +1484,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(event.text, color = if (event.warning) IosOrange else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
+                            Text(event.text, color = if (event.warning) IosOrange else Fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
                             Text(dayAndClock(event.time), color = Label2, fontSize = 12.sp)
                         }
                     }
@@ -1469,7 +1506,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                         Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(18.dp))
                     },
                 ) {
-                    Text("Export report", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Export report", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
                         "A file with what Unseen blocked: per day, per hour, per app and per site, plus your settings.",
                         color = Label2,
@@ -1489,7 +1526,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Unseen ${appVersion(context)}. Everything happens on your phone: no account, no servers, no analytics.",
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Fg.copy(alpha = 0.9f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         lineHeight = 17.sp,
@@ -1531,9 +1568,9 @@ private fun ConsentExplainer(onContinue: () -> Unit, onDismiss: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp)
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Fg.copy(alpha = 0.25f)))
             Spacer(Modifier.height(16.dp))
-            Text("One quick step", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("One quick step", color = Fg, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Next, Android will ask to allow a \"VPN connection\". That is simply the name Android gives to any app " +
                     "that filters connections on your phone. Unseen is not a VPN service.",
@@ -1584,7 +1621,7 @@ private fun TrustPoint(title: String, body: String) {
         Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(IosGreen))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(body, color = Label2, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
@@ -1613,11 +1650,11 @@ private fun ShareSheet(onDismiss: () -> Unit, onShare: () -> Unit) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 24.dp)
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(50)).background(Fg.copy(alpha = 0.25f)))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Weekly Privacy Card", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Weekly Privacy Card", color = Fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("1080 × 1350 image · ready for Stories", color = Label2, fontSize = 12.sp)
                 }
                 Box(
@@ -1795,6 +1832,11 @@ private fun dayAndClock(millis: Long): String {
         else -> DateTimeFormatter.ofPattern("d MMM").format(time)
     }
     return "$day ${DateTimeFormatter.ofPattern("h:mm a").format(time)}"
+}
+
+private fun minutesSinceMidnight(): Int {
+    val now = java.time.LocalTime.now()
+    return (now.hour * 60 + now.minute).coerceAtLeast(1)
 }
 
 @Composable

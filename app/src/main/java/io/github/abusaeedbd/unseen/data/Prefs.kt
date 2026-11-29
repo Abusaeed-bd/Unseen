@@ -20,6 +20,7 @@ object Prefs {
     private const val KEY_STOPPED_MINUTES = "stopped_by_phone_minutes"
     private const val KEY_PACK_PRICE = "data_pack_price_taka"
     private const val KEY_PACK_GB = "data_pack_gb"
+    private const val KEY_THEME = "theme_mode"
     private const val KEY_KEEP_RUNNING_DONE = "keep_running_done_at"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -115,6 +116,13 @@ object Prefs {
 
     fun setDataPack(context: Context, priceTaka: Int, gb: Int) {
         prefs(context).edit().putInt(KEY_PACK_PRICE, priceTaka).putInt(KEY_PACK_GB, gb).apply()
+    }
+
+    /** "dark", "light" or "system". Unseen starts dark. */
+    fun themeMode(context: Context): String = prefs(context).getString(KEY_THEME, "dark") ?: "dark"
+
+    fun setThemeMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_THEME, mode).apply()
     }
 
     /** When the user last closed the "keep Unseen running" card. */

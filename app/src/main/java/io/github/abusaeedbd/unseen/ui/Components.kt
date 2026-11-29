@@ -126,7 +126,7 @@ fun IosFooter(text: String) {
 fun LargeTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        color = Color.White,
+        color = Fg,
         fontSize = 34.sp,
         lineHeight = 41.sp,
         fontWeight = FontWeight.Bold,
@@ -212,7 +212,7 @@ fun IosSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = Label2, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
         }
         IosSwitch(checked = checked, enabled = enabled, onChange = null)
@@ -240,7 +240,7 @@ fun IosSegmented(options: List<String>, selected: String, onSelect: (String) -> 
                     .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(option, color = if (active) Color.White else Label2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(option, color = if (active) Fg else Label2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -265,7 +265,7 @@ fun IosSearchField(value: String, placeholder: String, onChange: (String) -> Uni
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                textStyle = TextStyle(color = Fg, fontSize = 15.sp),
                 cursorBrush = SolidColor(Accent),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -305,7 +305,7 @@ fun CountPill(label: String, count: Int, dot: Color, countColor: Color) {
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Fg, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(4.dp))
         Text("%,d".format(count), color = countColor, fontSize = 12.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
     }
@@ -317,7 +317,7 @@ fun PillButton(
     text: String,
     onClick: () -> Unit,
     background: Color = Grouped,
-    textColor: Color = Color.White,
+    textColor: Color = Fg,
     bordered: Boolean = false,
 ) {
     Box(
@@ -340,17 +340,17 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
-            .background(Color.White)
+            .background(Fg)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 17.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+            Icon(painterResource(icon), contentDescription = null, tint = IosBlack, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = IosBlack, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -399,13 +399,13 @@ fun HudPill(message: String?, modifier: Modifier = Modifier) {
                 .shadow(16.dp, RoundedCornerShape(50))
                 .clip(RoundedCornerShape(50))
                 .background(Elevated.copy(alpha = 0.96f))
-                .border(0.5.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(50))
+                .border(0.5.dp, Fg.copy(alpha = 0.15f), RoundedCornerShape(50))
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Accent))
             Spacer(Modifier.width(8.dp))
-            Text(last, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(last, color = Fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

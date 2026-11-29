@@ -79,8 +79,10 @@ Requires Android 10 or newer.
 
 ## Releases (signed APK)
 
-Every published GitHub release gets a signed APK attached automatically
-(`.github/workflows/release.yml`).
+Releases are made automatically (`.github/workflows/release.yml`): when a push to `main`
+changes `versionName` in `app/build.gradle.kts` to a version that has no release yet, the
+workflow builds a signed APK, creates the tag (for example `v0.3.6`) and the release, takes
+the notes from `CHANGELOG.md` and attaches the APK.
 
 One-time setup, in **Settings → Secrets and variables → Actions**, add:
 
@@ -91,8 +93,10 @@ One-time setup, in **Settings → Secrets and variables → Actions**, add:
 | `KEY_ALIAS` | `unseen` |
 | `KEY_PASSWORD` | key password |
 
-To release: **Releases → Draft a new release →** new tag like `v0.3.3` → **Publish**.
-After a few minutes `Unseen-v0.3.3.apk` appears on the release page.
+To hold a version back while testing, write its heading in `CHANGELOG.md` as
+`## 0.3.6 (draft)`. To release it, delete ` (draft)` and commit. About ten minutes later
+`Unseen-v0.3.6.apk` is on the Releases page. It can also be started by hand from
+**Actions → Release APK → Run workflow**.
 The key itself is never stored in this repository.
 
 ## Privacy

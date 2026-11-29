@@ -450,9 +450,14 @@ class UnseenVpnService : VpnService() {
                 val uid = ownerUid(packet)
                 reply(packet, DnsMessage.blockedResponse(query, question), output)
                 workers.execute {
-                    val app = appKey(uid, question.name)
-                    val counted = Stats.recordBlocked(app, question.name, category, isOnMobile())
-                    if (counted && category == Category.SCAM) alertScam(question.name, app)
+                    // Counting must never take protection down with it.
+                    try {
+                        val app = appKey(uid, question.name)
+                        val counted = Stats.recordBlocked(app, question.name, category, isOnMobile())
+                        if (counted && category == Category.SCAM) alertScam(question.name, app)
+                    } catch (e: Exception) {
+                        android.util.Log.w("Unseen", "Could not count a blocked request", e)
+                    }
                 }
                 return
             }
