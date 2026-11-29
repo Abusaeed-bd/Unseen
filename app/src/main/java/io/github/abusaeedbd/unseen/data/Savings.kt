@@ -1,0 +1,27 @@
+package io.github.abusaeedbd.unseen.data
+
+import android.content.Context
+import kotlin.math.roundToLong
+
+/**
+ * Turns mobile data saved into taka, using the price of the user's own data pack.
+ * Only mobile data counts: on Wi-Fi, blocking saves data but not money.
+ */
+object Savings {
+
+    /** Taka for [bytes] at [priceTaka] per [gb] GB, or null when no pack is set. */
+    fun taka(bytes: Long, priceTaka: Int, gb: Int): Double? {
+        if (priceTaka <= 0 || gb <= 0) return null
+        return bytes.toDouble() / (gb * BYTES_PER_GB) * priceTaka
+    }
+
+    fun taka(context: Context, bytes: Long): Double? =
+        taka(bytes, Prefs.packPriceTaka(context), Prefs.packGb(context))
+
+    /** "৳12" or "৳0.40": whole taka once it reaches 10, otherwise two decimals. */
+    fun format(taka: Double): String =
+        if (taka >= 10) "৳" + "%,d".format(taka.roundToLong()) else "৳" + "%.2f".format(taka)
+
+    /** Mobile operators count 1 GB as 1024 MB. */
+    const val BYTES_PER_GB = 1024.0 * 1024.0 * 1024.0
+}

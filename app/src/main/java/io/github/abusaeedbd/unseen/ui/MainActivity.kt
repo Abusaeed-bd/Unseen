@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,8 @@ import androidx.core.content.ContextCompat
 import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.ExportReport
 import io.github.abusaeedbd.unseen.data.Prefs
+import io.github.abusaeedbd.unseen.data.SecurityCheck
+import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.WeeklyReport
 import io.github.abusaeedbd.unseen.dns.Blocklist
 import io.github.abusaeedbd.unseen.vpn.Protection
@@ -31,6 +34,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Sent by the Quick Settings tile: turn protection off after confirming. */
         const val ACTION_REQUEST_OFF = "io.github.abusaeedbd.unseen.REQUEST_OFF"
+
+        /** From the "your phone stopped Unseen" alert: show how to keep it running. */
+        const val ACTION_KEEP_RUNNING = "io.github.abusaeedbd.unseen.KEEP_RUNNING"
     }
 
     private val askVpnPermission =
@@ -40,6 +46,9 @@ class MainActivity : ComponentActivity() {
 
     /** Shown before Android's own "VPN connection" dialog, to explain it in plain words. */
     private val consentExplainer = mutableStateOf(false)
+
+    /** The "keep Unseen running on this phone" sheet. */
+    private val keepRunning = mutableStateOf(false)
 
     private val askNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
@@ -79,6 +88,15 @@ class MainActivity : ComponentActivity() {
                             isPrivateDnsStrict = { isPrivateDnsStrict(this) },
                             openNetworkSettings = { open(Settings.ACTION_WIRELESS_SETTINGS) },
                             openVpnSettings = { open(Settings.ACTION_VPN_SETTINGS) },
+                            keepRunning = keepRunning,
+                            showKeepRunning = { keepRunning.value = true },
+                            dismissKeepRunning = { keepRunning.value = false },
+                            allowBackground = { openFirst(listOf(SetupHelp.batteryIntent(this), SetupHelp.appInfoIntent(this))) },
+                            openAutoStart = { openFirst(SetupHelp.autoStartIntents(this)) },
+                            openAppInfo = { pkg ->
+                                openFirst(listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))))
+                            },
+                            openAccessSettings = { access -> openAccess(access) },
                         )
                     )
                 }
@@ -98,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 Auth.guard(this, "Turn off protection") { UnseenVpnService.stop(this) }
             }
             WeeklyReport.ACTION_SHARE -> ShareCard.share(this)
+            ACTION_KEEP_RUNNING -> keepRunning.value = true
         }
     }
 
@@ -134,6 +153,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Opens the first of [intents] this phone has; phone makers name their screens differently. */
+    private fun openFirst(intents: List<Intent>) {
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return
+            } catch (e: Exception) {
+                // Not on this phone; try the next one.
+            }
+        }
+        open(Settings.ACTION_SETTINGS)
+    }
+
+    private fun openAccess(access: SecurityCheck.Access) {
+        val action = when (access) {
+            SecurityCheck.Access.ACCESSIBILITY -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            SecurityCheck.Access.NOTIFICATIONS -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+            SecurityCheck.Access.KEYBOARD -> Settings.ACTION_INPUT_METHOD_SETTINGS
+            SecurityCheck.Access.DEVICE_ADMIN -> "android.settings.DEVICE_ADMIN_SETTINGS"
+        }
+        openFirst(listOf(Intent(action), Intent(Settings.ACTION_SECURITY_SETTINGS)))
+    }
+
     private fun open(action: String) {
         try {
             startActivity(Intent(action))
@@ -160,6 +202,13 @@ class ScreenActions(
     val isPrivateDnsStrict: () -> Boolean,
     val openNetworkSettings: () -> Unit,
     val openVpnSettings: () -> Unit,
+    val keepRunning: State<Boolean>,
+    val showKeepRunning: () -> Unit,
+    val dismissKeepRunning: () -> Unit,
+    val allowBackground: () -> Unit,
+    val openAutoStart: () -> Unit,
+    val openAppInfo: (packageName: String) -> Unit,
+    val openAccessSettings: (SecurityCheck.Access) -> Unit,
 )
 
 /**

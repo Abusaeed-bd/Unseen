@@ -366,7 +366,7 @@ fun AppIcon(packageName: String, size: Dp, corner: Dp = size / 3.6f) {
     val icon by produceState<ImageBitmap?>(initialValue = null, packageName) {
         value = withContext(Dispatchers.IO) {
             try {
-                context.packageManager.getApplicationIcon(packageName).toBitmap(128, 128).asImageBitmap()
+                context.packageManager.getApplicationIcon(io.github.abusaeedbd.unseen.data.AppNames.realPackage(packageName)).toBitmap(128, 128).asImageBitmap()
             } catch (e: Exception) {
                 null
             }

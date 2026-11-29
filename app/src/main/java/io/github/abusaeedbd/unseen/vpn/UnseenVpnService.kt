@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -26,6 +27,7 @@ import io.github.abusaeedbd.unseen.R
 import io.github.abusaeedbd.unseen.data.AppNames
 import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.Prefs
+import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.Stats
 import io.github.abusaeedbd.unseen.dns.Blocklist
 import io.github.abusaeedbd.unseen.dns.Category
@@ -67,6 +69,7 @@ class UnseenVpnService : VpnService() {
         private const val ACTION_PAUSE = "io.github.abusaeedbd.unseen.PAUSE"
         private const val ACTION_RESUME = "io.github.abusaeedbd.unseen.RESUME"
         private const val EXTRA_MINUTES = "minutes"
+        private const val EXTRA_AFTER_BOOT = "after_boot"
 
         private const val CHANNEL_STATUS = "shield"
         private const val OLD_CHANNEL_STATUS = "protection"
@@ -74,6 +77,11 @@ class UnseenVpnService : VpnService() {
         private const val NOTIFICATION_STATUS = 1
         private const val NOTIFICATION_TURNED_OFF = 2
         private const val NOTIFICATION_SCAM = 3
+        private const val NOTIFICATION_STOPPED_BY_PHONE = 4
+
+        /** A gap longer than this between "still running" marks means the phone stopped Unseen. */
+        private const val STOPPED_GAP_MS = 3 * 60_000L
+        private const val HEARTBEAT_MS = 60_000L
 
         private const val TUN_ADDRESS = "10.111.222.2"
         private const val DNS_ADDRESS = "10.111.222.1"
@@ -96,6 +104,11 @@ class UnseenVpnService : VpnService() {
         /** Starts protection, or re-applies settings (paused apps) if it is already on. */
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, intent(context, ACTION_START))
+        }
+
+        /** Started again after the phone restarted: a gap here is not the phone stopping Unseen. */
+        fun startAfterBoot(context: Context) {
+            ContextCompat.startForegroundService(context, intent(context, ACTION_START).putExtra(EXTRA_AFTER_BOOT, true))
         }
 
         fun stop(context: Context) {
@@ -122,6 +135,21 @@ class UnseenVpnService : VpnService() {
     private val autoResume = Runnable { resumeNow() }
     private val lastScamAlert = ConcurrentHashMap<String, Long>()
 
+    /** Apps whose internet is cut off (read again whenever protection restarts). */
+    @Volatile private var blockedApps: Set<String> = emptySet()
+
+    /** Marks "still running" every minute and counts protected minutes. */
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            Prefs.setLastAlive(this@UnseenVpnService, System.currentTimeMillis())
+            if (_state.value == Protection.ON) Stats.addProtectedMinute()
+            handler.postDelayed(this, HEARTBEAT_MS)
+        }
+    }
+
+    @Volatile private var mobileCheckedAt = 0L
+    @Volatile private var onMobileCached = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -146,14 +174,26 @@ class UnseenVpnService : VpnService() {
             else -> {
                 // ACTION_START, or Android restarting the service (intent == null)
                 val wasOff = _state.value == Protection.OFF
+                val afterBoot = intent?.getBooleanExtra(EXTRA_AFTER_BOOT, false) == true
+                if (wasOff && !afterBoot) checkStoppedByPhone()
                 showStatus()
                 handler.removeCallbacks(autoResume)
                 if (!establish()) {
                     shutDown()
                     return START_NOT_STICKY
                 }
-                if (wasOff) EventLog.add(this, if (intent == null) "Protection turned on (restarted by Android)" else "Protection turned on")
+                if (wasOff) {
+                    EventLog.add(
+                        this,
+                        when {
+                            afterBoot -> "Protection turned on after the phone restarted"
+                            intent == null -> "Protection turned on (restarted by Android)"
+                            else -> "Protection turned on"
+                        },
+                    )
+                }
                 Prefs.setWantOn(this, true)
+                startHeartbeat()
                 showStatus()
                 return START_STICKY
             }
@@ -170,6 +210,8 @@ class UnseenVpnService : VpnService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        // A normal stop: don't let the next start think the phone stopped Unseen.
+        if (!Prefs.wantOn(this)) Prefs.setLastAlive(this, 0L)
         closeTun()
         workers.shutdownNow()
         setState(Protection.OFF)
@@ -178,6 +220,8 @@ class UnseenVpnService : VpnService() {
 
     private fun shutDown() {
         handler.removeCallbacks(autoResume)
+        handler.removeCallbacks(heartbeat)
+        Prefs.setLastAlive(this, 0L)
         closeTun()
         _pausedUntil.value = 0L
         setState(Protection.OFF)
@@ -226,6 +270,8 @@ class UnseenVpnService : VpnService() {
             .setBlocking(false)
             .setMetered(false)
             .setMtu(1500)
+
+        blockedApps = Prefs.blockedApps(this)
 
         // Our own traffic (list downloads, upstream DNS) must not loop back into the VPN.
         val skip = Prefs.pausedApps(this) + packageName
@@ -401,15 +447,25 @@ class UnseenVpnService : VpnService() {
             if (category != null) {
                 // Find the app first: once it gets the answer it closes its socket and
                 // Android can no longer say who it was.
-                val app = appFor(packet)
+                val uid = ownerUid(packet)
                 reply(packet, DnsMessage.blockedResponse(query, question), output)
                 workers.execute {
-                    Stats.recordBlocked(app, question.name, category)
-                    if (category == Category.SCAM) alertScam(question.name, app)
+                    val app = appKey(uid, question.name)
+                    val counted = Stats.recordBlocked(app, question.name, category, isOnMobile())
+                    if (counted && category == Category.SCAM) alertScam(question.name, app)
                 }
-            } else {
-                workers.execute { forward(packet, query, output) }
+                return
             }
+            val cutOff = blockedApps
+            if (cutOff.isNotEmpty()) {
+                val uid = ownerUid(packet)
+                if (uid >= 0 && AppNames.packageFor(this, uid) in cutOff) {
+                    // "Block internet" for this app: nothing it looks up can be found.
+                    reply(packet, DnsMessage.blockedResponse(query, question), output)
+                    return
+                }
+            }
+            workers.execute { forward(packet, query, output) }
         } catch (e: RejectedExecutionException) {
             // Service is shutting down.
         }
@@ -447,16 +503,107 @@ class UnseenVpnService : VpnService() {
         }
     }
 
-    /** Which app asked: Android attributes DNS sockets to the app they were made for. */
-    private fun appFor(packet: IpUdpPacket.Udp): String = try {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return "unknown"
-        val uid = cm.getConnectionOwnerUid(
-            OsConstants.IPPROTO_UDP,
-            InetSocketAddress(InetAddress.getByAddress(packet.srcIp), packet.srcPort),
-            InetSocketAddress(InetAddress.getByAddress(packet.dstIp), packet.dstPort),
+    /**
+     * Which app asked: Android attributes DNS sockets to the app they were made for.
+     * Some phones (seen on OPPO) sometimes don't answer the first time, so ask twice.
+     */
+    private fun ownerUid(packet: IpUdpPacket.Udp): Int {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return -1
+        repeat(2) {
+            val uid = try {
+                cm.getConnectionOwnerUid(
+                    OsConstants.IPPROTO_UDP,
+                    InetSocketAddress(InetAddress.getByAddress(packet.srcIp), packet.srcPort),
+                    InetSocketAddress(InetAddress.getByAddress(packet.dstIp), packet.dstPort),
+                )
+            } catch (e: Exception) {
+                -1
+            }
+            if (uid >= 0) return uid
+        }
+        return -1
+    }
+
+    /**
+     * The key a blocked request is counted under. When Android can't name the app, the
+     * request goes to the only app that contacted the same server today, marked
+     * "probably"; otherwise it stays "unknown".
+     */
+    private fun appKey(uid: Int, domain: String): String {
+        val pkg = AppNames.packageFor(this, uid)
+        if (pkg != "unknown") return pkg
+        val guess = Stats.onlyAppFor(domain)
+        Stats.recordUnattributed(guessed = guess != null)
+        return if (guess != null) AppNames.PROBABLY + guess else "unknown"
+    }
+
+    /** True when the phone is on mobile data (no Wi-Fi or cable), checked at most every 15 s. */
+    @Suppress("DEPRECATION") // allNetworks: the simplest way to see the networks under the VPN
+    private fun isOnMobile(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - mobileCheckedAt < 15_000L) return onMobileCached
+        val result = try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            var cellular = false
+            var wifi = false
+            cm?.allNetworks?.forEach { network ->
+                val caps = cm.getNetworkCapabilities(network) ?: return@forEach
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@forEach
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@forEach
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                ) wifi = true
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) cellular = true
+            }
+            cellular && !wifi
+        } catch (e: Exception) {
+            false
+        }
+        onMobileCached = result
+        mobileCheckedAt = now
+        return result
+    }
+
+    private fun startHeartbeat() {
+        handler.removeCallbacks(heartbeat)
+        Prefs.setLastAlive(this, System.currentTimeMillis())
+        handler.postDelayed(heartbeat, HEARTBEAT_MS)
+    }
+
+    /**
+     * Unseen was meant to be on, but its last "still running" mark is old: the phone's
+     * battery saving stopped it. Tell the user once, with how to prevent it.
+     */
+    private fun checkStoppedByPhone() {
+        if (!Prefs.wantOn(this)) return
+        val last = Prefs.lastAlive(this)
+        if (last <= 0L) return
+        val gap = System.currentTimeMillis() - last
+        if (gap < STOPPED_GAP_MS) return
+        val minutes = gap / 60_000L
+        Prefs.setStoppedByPhone(this, System.currentTimeMillis(), minutes)
+        EventLog.add(this, "Your phone stopped Unseen for ${SetupHelp.duration(minutes)} to save battery", warning = true)
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        alertChannel(nm)
+        val open = PendingIntent.getActivity(
+            this, 3,
+            Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_KEEP_RUNNING),
+            PendingIntent.FLAG_IMMUTABLE,
         )
-        AppNames.packageFor(this, uid)
-    } catch (e: Exception) {
-        "unknown"
+        val text = "Your phone stopped Unseen for ${SetupHelp.duration(minutes)} to save battery. " +
+            "Tap to keep it running."
+        val n = Notification.Builder(this, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_unseen)
+            .setContentTitle("Protection was off for a while")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_STOPPED_BY_PHONE, n)
+        } catch (e: SecurityException) {
+            // Notifications not allowed.
+        }
     }
 }

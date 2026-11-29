@@ -1,0 +1,6 @@
+# Unseen's own scam list: sites seen in scams that reached people in Bangladesh.
+# Checked together with the downloaded phishing and malware lists.
+#
+# Fake "celebrity crypto casino" giveaway (promo code, fake withdrawal screenshots),
+# spread from hacked Facebook / Messenger accounts.
+fearwin.com

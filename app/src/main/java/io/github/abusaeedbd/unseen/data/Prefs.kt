@@ -14,6 +14,13 @@ object Prefs {
     private const val KEY_SCAMS = "block_scams"
     private const val KEY_GAMBLING = "block_gambling"
     private const val KEY_ALLOWED = "allowed_domains"
+    private const val KEY_BLOCKED_APPS = "blocked_apps"
+    private const val KEY_LAST_ALIVE = "last_alive"
+    private const val KEY_STOPPED_AT = "stopped_by_phone_at"
+    private const val KEY_STOPPED_MINUTES = "stopped_by_phone_minutes"
+    private const val KEY_PACK_PRICE = "data_pack_price_taka"
+    private const val KEY_PACK_GB = "data_pack_gb"
+    private const val KEY_KEEP_RUNNING_DONE = "keep_running_done_at"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -75,5 +82,45 @@ object Prefs {
         val now = allowedDomains(context).toMutableSet()
         if (allowed) now.add(domain.lowercase()) else now.remove(domain.lowercase())
         prefs(context).edit().putStringSet(KEY_ALLOWED, now).apply()
+    }
+
+    /** Apps whose internet is cut off: every name they look up is answered "not found". */
+    fun blockedApps(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_BLOCKED_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setInternetBlocked(context: Context, packageName: String, blocked: Boolean) {
+        val now = blockedApps(context).toMutableSet()
+        if (blocked) now.add(packageName) else now.remove(packageName)
+        prefs(context).edit().putStringSet(KEY_BLOCKED_APPS, now).apply()
+    }
+
+    /** Last time the protection service was seen running (updated every minute). */
+    fun lastAlive(context: Context): Long = prefs(context).getLong(KEY_LAST_ALIVE, 0L)
+
+    fun setLastAlive(context: Context, time: Long) {
+        prefs(context).edit().putLong(KEY_LAST_ALIVE, time).apply()
+    }
+
+    /** When the phone last stopped Unseen by itself (battery saving), and for how long. */
+    fun stoppedByPhoneAt(context: Context): Long = prefs(context).getLong(KEY_STOPPED_AT, 0L)
+    fun stoppedByPhoneMinutes(context: Context): Long = prefs(context).getLong(KEY_STOPPED_MINUTES, 0L)
+
+    fun setStoppedByPhone(context: Context, at: Long, minutes: Long) {
+        prefs(context).edit().putLong(KEY_STOPPED_AT, at).putLong(KEY_STOPPED_MINUTES, minutes).apply()
+    }
+
+    /** The user's mobile data pack, to show savings in taka. 0 = not set. */
+    fun packPriceTaka(context: Context): Int = prefs(context).getInt(KEY_PACK_PRICE, 0)
+    fun packGb(context: Context): Int = prefs(context).getInt(KEY_PACK_GB, 0)
+
+    fun setDataPack(context: Context, priceTaka: Int, gb: Int) {
+        prefs(context).edit().putInt(KEY_PACK_PRICE, priceTaka).putInt(KEY_PACK_GB, gb).apply()
+    }
+
+    /** When the user last closed the "keep Unseen running" card. */
+    fun keepRunningDoneAt(context: Context): Long = prefs(context).getLong(KEY_KEEP_RUNNING_DONE, 0L)
+
+    fun setKeepRunningDone(context: Context) {
+        prefs(context).edit().putLong(KEY_KEEP_RUNNING_DONE, System.currentTimeMillis()).apply()
     }
 }

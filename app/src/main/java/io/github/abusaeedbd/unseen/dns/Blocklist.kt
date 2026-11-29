@@ -3,7 +3,10 @@ package io.github.abusaeedbd.unseen.dns
 import android.content.Context
 import android.util.Log
 import io.github.abusaeedbd.unseen.data.Prefs
+import io.github.abusaeedbd.unseen.data.TrackerInfo
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Why a domain was blocked. */
 enum class Category { SCAM, TRACKER, AD, GAMBLING }
@@ -72,6 +75,20 @@ object Blocklist {
     @Volatile private var gambling = empty
     @Volatile private var allowed: Set<String> = emptySet()
 
+    /** Unseen's own scam list, shipped in the app: sites seen in scams in Bangladesh. */
+    @Volatile private var bundledScams = empty
+
+    private val loadedLatch = CountDownLatch(1)
+
+    /**
+     * Never blocked: services the phone needs for its own security (the built-in virus
+     * scanner, the permission manager). Blocking them would make the phone less safe.
+     */
+    private val NEVER_BLOCK = setOf(
+        "shepherd.ff.avast.com",      // virus scanner inside OPPO / OnePlus / Realme Phone Manager
+        "authbe.sec.intl.miui.com",   // Xiaomi's permission and security manager
+    )
+
     @Volatile private var adsOn = true
     @Volatile private var scamsOn = true
     @Volatile private var gamblingOn = false
@@ -94,8 +111,32 @@ object Blocklist {
             Log.e("Unseen", "blocklist.txt missing from assets", e)
             empty
         }
+        bundledScams = try {
+            context.assets.open("scamlist.txt").bufferedReader().useLines { DomainMatcher.parse(it) }
+        } catch (e: java.io.IOException) {
+            empty
+        }
         for (category in listOf(Category.AD, Category.SCAM, Category.GAMBLING)) reload(context, category)
         applySettings(context)
+        loadedLatch.countDown()
+    }
+
+    /** Waits (off the main thread) until the lists are read, for at most [seconds]. */
+    fun awaitLoaded(seconds: Long = 10): Boolean = loadedLatch.await(seconds, TimeUnit.SECONDS)
+
+    /** True for the few services the phone needs for its own safety. */
+    fun isNeverBlocked(name: String): Boolean = name.lowercase().trimEnd('.') in NEVER_BLOCK
+
+    private fun isScam(name: String): Boolean =
+        scams.matches(name) || bundledScams.matches(name) || Lookalike.isScam(name)
+
+    /**
+     * Public ad lists also hold analytics and crash-report servers. Those are counted as
+     * trackers, so "ads blocked" only counts real ad servers and unknown entries.
+     */
+    private fun adOrTracker(name: String): Category {
+        val kind = TrackerInfo.kindOf(name)
+        return if (kind == null || kind == TrackerInfo.Kind.ADS || kind == TrackerInfo.Kind.OTHER) Category.AD else Category.TRACKER
     }
 
     /** Reads one downloaded list again after an update. */
@@ -127,19 +168,21 @@ object Blocklist {
 
     /** Returns why [name] should be blocked, or null to let it through. */
     fun classify(name: String): Category? {
+        if (isNeverBlocked(name)) return null
         if (allowed.isNotEmpty() && isAllowed(name)) return null
-        if (scamsOn && (scams.matches(name) || Lookalike.isScam(name))) return Category.SCAM
+        if (scamsOn && isScam(name)) return Category.SCAM
         if (trackers.matches(name)) return Category.TRACKER
-        if (adsOn && ads.matches(name)) return Category.AD
+        if (adsOn && ads.matches(name)) return adOrTracker(name)
         if (gamblingOn && gambling.matches(name)) return Category.GAMBLING
         return null
     }
 
     /** The category a domain belongs to, ignoring switches and allowed sites (for showing details). */
     fun categoryOf(name: String): Category? = when {
-        scams.matches(name) || Lookalike.isScam(name) -> Category.SCAM
+        isNeverBlocked(name) -> null
+        isScam(name) -> Category.SCAM
         trackers.matches(name) -> Category.TRACKER
-        ads.matches(name) -> Category.AD
+        ads.matches(name) -> adOrTracker(name)
         gambling.matches(name) -> Category.GAMBLING
         else -> null
     }

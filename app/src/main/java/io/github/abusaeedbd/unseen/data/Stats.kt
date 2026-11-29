@@ -10,31 +10,40 @@ import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Counts for one day, by reason. */
-data class DayCounts(val trackers: Int = 0, val ads: Int = 0, val scams: Int = 0, val gambling: Int = 0) {
+/**
+ * Counts for one day, by reason, plus a careful estimate of the data that blocking saved:
+ * [savedBytes] on any connection and [mobileBytes] on mobile data only.
+ */
+data class DayCounts(
+    val trackers: Int = 0,
+    val ads: Int = 0,
+    val scams: Int = 0,
+    val gambling: Int = 0,
+    val savedBytes: Long = 0,
+    val mobileBytes: Long = 0,
+) {
     val total: Int get() = trackers + ads + scams + gambling
 
-    fun plus(category: Category) = when (category) {
-        Category.TRACKER -> copy(trackers = trackers + 1)
-        Category.AD -> copy(ads = ads + 1)
-        Category.SCAM -> copy(scams = scams + 1)
-        Category.GAMBLING -> copy(gambling = gambling + 1)
+    /** Kept for the screens: the estimate of data saved on any connection. */
+    val dataSavedBytes: Long get() = savedBytes
+
+    fun add(category: Category, bytes: Long, onMobile: Boolean): DayCounts {
+        val counted = when (category) {
+            Category.TRACKER -> copy(trackers = trackers + 1)
+            Category.AD -> copy(ads = ads + 1)
+            Category.SCAM -> copy(scams = scams + 1)
+            Category.GAMBLING -> copy(gambling = gambling + 1)
+        }
+        return counted.copy(
+            savedBytes = savedBytes + bytes,
+            mobileBytes = mobileBytes + if (onMobile) bytes else 0L,
+        )
     }
 
     operator fun plus(other: DayCounts) = DayCounts(
-        trackers + other.trackers, ads + other.ads, scams + other.scams, gambling + other.gambling
+        trackers + other.trackers, ads + other.ads, scams + other.scams, gambling + other.gambling,
+        savedBytes + other.savedBytes, mobileBytes + other.mobileBytes,
     )
-
-    /**
-     * A rough estimate of mobile data not spent: blocked tracker calls are small,
-     * blocked ads (images, videos, scripts) are big. Shown to users as an estimate.
-     */
-    val dataSavedBytes: Long get() = trackers * TRACKER_BYTES + ads * AD_BYTES
-
-    companion object {
-        const val TRACKER_BYTES = 3_000L
-        const val AD_BYTES = 30_000L
-    }
 }
 
 /** A summary of the last 7 days, for the weekly report and the share card. */
@@ -47,15 +56,30 @@ data class WeekSummary(
 /**
  * Today's and recent counts. Everything is stored on the phone only, and saved
  * a few seconds after changes so blocking never waits on disk.
+ *
+ * Counting is honest: when an app keeps retrying the same blocked server, the retries
+ * within [REPEAT_WINDOW_MS] count once. The raw number of attempts is kept separately.
  */
 object Stats {
     private const val FILE = "unseen_stats"
-    private const val KEY_DAYS = "days"               // date \t trackers \t ads \t scams \t gambling
+    private const val KEY_DAYS = "days"               // date \t trackers \t ads \t scams \t gambling \t savedBytes \t mobileBytes
     private const val KEY_APPS = "apps"               // date \t package \t count
     private const val KEY_DOMAINS = "domains"         // date \t package \t domain \t count
     private const val KEY_HOURS = "hours"             // date \t hour \t count
+    private const val KEY_EXTRA = "extra"             // date \t attempts \t protectedMinutes \t unattributed \t guessed
     private const val KEEP_DAYS = 60L
     private const val KEEP_APP_DAYS = 7L
+
+    /** Repeats of the same app + server within this time count once. */
+    const val REPEAT_WINDOW_MS = 60_000L
+
+    /** Per-day numbers that are not shown as "blocked" but help explain the day. */
+    data class Extra(
+        val attempts: Int = 0,          // every blocked request, including retries
+        val protectedMinutes: Int = 0,  // minutes protection was actually running
+        val unattributed: Int = 0,      // blocked requests whose app Android didn't name
+        val guessed: Int = 0,           // of those, how many were credited as "probably" an app
+    )
 
     private lateinit var prefs: SharedPreferences
     private val saver = Executors.newSingleThreadScheduledExecutor()
@@ -65,6 +89,8 @@ object Stats {
     private val apps = HashMap<String, HashMap<String, Int>>()                       // date -> pkg -> n
     private val domains = HashMap<String, HashMap<String, HashMap<String, Int>>>()  // date -> pkg -> domain -> n
     private val hours = HashMap<String, IntArray>()                                  // date -> blocks per hour (0..23)
+    private val extras = HashMap<String, Extra>()
+    private val lastCounted = HashMap<String, Long>()                                // "pkg|domain" -> time
 
     private val _today = MutableStateFlow(DayCounts())
     val today: StateFlow<DayCounts> = _today.asStateFlow()
@@ -86,7 +112,15 @@ object Stats {
         prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.getString(KEY_DAYS, "")!!.lines().forEach { line ->
             val p = line.split('\t')
-            if (p.size == 5) days[p[0]] = DayCounts(n(p[1]), n(p[2]), n(p[3]), n(p[4]))
+            when (p.size) {
+                // Before 0.3.4 there was no byte count: estimate it the new, careful way.
+                5 -> days[p[0]] = DayCounts(
+                    n(p[1]), n(p[2]), n(p[3]), n(p[4]),
+                    savedBytes = n(p[1]) * TrackerInfo.SMALL_BYTES + n(p[2]) * TrackerInfo.SMALL_BYTES * 2,
+                    mobileBytes = 0,
+                )
+                7 -> days[p[0]] = DayCounts(n(p[1]), n(p[2]), n(p[3]), n(p[4]), l(p[5]), l(p[6]))
+            }
         }
         prefs.getString(KEY_APPS, "")!!.lines().forEach { line ->
             val p = line.split('\t')
@@ -101,13 +135,36 @@ object Stats {
             val hour = p.getOrNull(1)?.toIntOrNull()
             if (p.size == 3 && hour != null && hour in 0..23) hours.getOrPut(p[0]) { IntArray(24) }[hour] = n(p[2])
         }
+        prefs.getString(KEY_EXTRA, "")!!.lines().forEach { line ->
+            val p = line.split('\t')
+            if (p.size == 5) extras[p[0]] = Extra(n(p[1]), n(p[2]), n(p[3]), n(p[4]))
+        }
         publish()
     }
 
+    /**
+     * Records one blocked request. Returns false when it was a quick repeat of the same
+     * app and server, which is kept as an attempt but not counted as a new block.
+     */
     @Synchronized
-    fun recordBlocked(appKey: String, domain: String, category: Category) {
+    fun recordBlocked(appKey: String, domain: String, category: Category, onMobile: Boolean): Boolean {
         val day = todayKey()
-        days[day] = (days[day] ?: DayCounts()).plus(category)
+        val extra = extras[day] ?: Extra()
+        extras[day] = extra.copy(attempts = extra.attempts + 1)
+
+        val now = System.currentTimeMillis()
+        val key = "$appKey|$domain"
+        val last = lastCounted[key]
+        // Scam sites always count and always alert; only quiet background repeats are merged.
+        if (category != Category.SCAM && last != null && now - last < REPEAT_WINDOW_MS) {
+            scheduleSave()
+            return false
+        }
+        lastCounted[key] = now
+        if (lastCounted.size > 5_000) lastCounted.entries.removeAll { now - it.value > REPEAT_WINDOW_MS }
+
+        val bytes = TrackerInfo.estimatedBytes(domain, category)
+        days[day] = (days[day] ?: DayCounts()).add(category, bytes, onMobile)
         val appsToday = apps.getOrPut(day) { HashMap() }
         appsToday[appKey] = (appsToday[appKey] ?: 0) + 1
         val forApp = domains.getOrPut(day) { HashMap() }.getOrPut(appKey) { HashMap() }
@@ -115,13 +172,56 @@ object Stats {
         hours.getOrPut(day) { IntArray(24) }[java.time.LocalTime.now().hour]++
         publish()
         scheduleSave()
+        return true
     }
+
+    /** Called once a minute while protection is running. */
+    @Synchronized
+    fun addProtectedMinute() {
+        val day = todayKey()
+        val extra = extras[day] ?: Extra()
+        extras[day] = extra.copy(protectedMinutes = extra.protectedMinutes + 1)
+        scheduleSave()
+    }
+
+    /** Android could not say which app made a blocked request; [guessed] if one was credited anyway. */
+    @Synchronized
+    fun recordUnattributed(guessed: Boolean) {
+        val day = todayKey()
+        val extra = extras[day] ?: Extra()
+        extras[day] = extra.copy(
+            unattributed = extra.unattributed + 1,
+            guessed = extra.guessed + if (guessed) 1 else 0,
+        )
+        scheduleSave()
+    }
+
+    /**
+     * The only app that contacted [domain] today, if exactly one did. Used to name the app
+     * behind a request Android couldn't attribute, marked as "probably".
+     */
+    @Synchronized
+    fun onlyAppFor(domain: String): String? {
+        val byApp = domains[todayKey()] ?: return null
+        val seen = byApp.entries.filter { (pkg, m) -> domain in m && isRealPackage(pkg) }.map { it.key }
+        return seen.singleOrNull()
+    }
+
+    private fun isRealPackage(pkg: String) =
+        pkg != "unknown" && pkg != "android" && !pkg.startsWith("uid:") && !pkg.startsWith(AppNames.PROBABLY)
 
     /** Totals for the last [n] days including today. */
     @Synchronized
     fun lastDays(n: Int): DayCounts {
         val today = LocalDate.now()
         return (0 until n).fold(DayCounts()) { acc, i -> acc + (days[today.minusDays(i.toLong()).toString()] ?: DayCounts()) }
+    }
+
+    /** Mobile data saved since the first day of this month. */
+    @Synchronized
+    fun mobileBytesThisMonth(): Long {
+        val today = LocalDate.now()
+        return (0 until today.dayOfMonth).sumOf { days[today.minusDays(it.toLong()).toString()]?.mobileBytes ?: 0L }
     }
 
     @Synchronized
@@ -174,12 +274,13 @@ object Stats {
         val oldest = today.minusDays(KEEP_DAYS).toString()
         val oldestApp = today.minusDays(KEEP_APP_DAYS).toString()
         days.keys.removeAll { it < oldest }
+        extras.keys.removeAll { it < oldest }
         apps.keys.removeAll { it < oldestApp }
         domains.keys.removeAll { it < oldestApp }
         hours.keys.removeAll { it < oldestApp }
         prefs.edit()
             .putString(KEY_DAYS, days.entries.joinToString("\n") { (d, c) ->
-                "$d\t${c.trackers}\t${c.ads}\t${c.scams}\t${c.gambling}"
+                "$d\t${c.trackers}\t${c.ads}\t${c.scams}\t${c.gambling}\t${c.savedBytes}\t${c.mobileBytes}"
             })
             .putString(KEY_APPS, apps.entries.joinToString("\n") { (d, m) ->
                 m.entries.joinToString("\n") { (pkg, n) -> "$d\t$pkg\t$n" }
@@ -192,6 +293,9 @@ object Stats {
             .putString(KEY_HOURS, hours.entries.joinToString("\n") { (d, h) ->
                 h.indices.filter { h[it] > 0 }.joinToString("\n") { hour -> "$d\t$hour\t${h[hour]}" }
             })
+            .putString(KEY_EXTRA, extras.entries.joinToString("\n") { (d, e) ->
+                "$d\t${e.attempts}\t${e.protectedMinutes}\t${e.unattributed}\t${e.guessed}"
+            })
             .apply()
     }
 
@@ -201,6 +305,7 @@ object Stats {
         val apps: Map<String, Map<String, Int>>,
         val domains: Map<String, Map<String, Map<String, Int>>>,
         val hours: Map<String, List<Int>>,
+        val extras: Map<String, Extra>,
     )
 
     @Synchronized
@@ -209,6 +314,7 @@ object Stats {
         apps = apps.mapValues { HashMap(it.value) }.toSortedMap(compareByDescending<String> { it }),
         domains = domains.mapValues { (_, byApp) -> byApp.mapValues { HashMap(it.value) } }.toSortedMap(compareByDescending<String> { it }),
         hours = hours.mapValues { it.value.toList() }.toSortedMap(compareByDescending<String> { it }),
+        extras = HashMap(extras),
     )
 
     /** Re-reads "today" (after midnight the screens should start from zero). */
@@ -216,6 +322,7 @@ object Stats {
     fun refresh() = publish()
 
     private fun n(text: String): Int = text.toIntOrNull() ?: 0
+    private fun l(text: String): Long = text.toLongOrNull() ?: 0L
 
     private fun todayKey(): String = LocalDate.now().toString()
 }

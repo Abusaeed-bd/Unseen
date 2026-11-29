@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -82,6 +83,7 @@ import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.ListUpdater
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.PrivacyGrade
+import io.github.abusaeedbd.unseen.data.Savings
 import io.github.abusaeedbd.unseen.data.Stats
 import io.github.abusaeedbd.unseen.data.TrackerInfo
 import io.github.abusaeedbd.unseen.data.formatBytes
@@ -113,6 +115,9 @@ fun UnseenScreen(actions: ScreenActions) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
     var detailFor by rememberSaveable { mutableStateOf<String?>(null) }
     var showShare by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }   // "security" or "link"
+    var showDataPack by remember { mutableStateOf(false) }
+    var packVersion by remember { mutableIntStateOf(0) }
 
     var hud by remember { mutableStateOf<String?>(null) }
     var hudId by remember { mutableLongStateOf(0L) }
@@ -127,8 +132,12 @@ fun UnseenScreen(actions: ScreenActions) {
         hudId += 1
     }
 
-    BackHandler(enabled = detailFor != null || tab != Tab.Overview) {
-        if (detailFor != null) detailFor = null else tab = Tab.Overview
+    BackHandler(enabled = detailFor != null || page != null || tab != Tab.Overview) {
+        when {
+            page != null -> page = null
+            detailFor != null -> detailFor = null
+            else -> tab = Tab.Overview
+        }
     }
 
     CompositionLocalProvider(LocalHud provides showHud) {
@@ -148,22 +157,35 @@ fun UnseenScreen(actions: ScreenActions) {
                     Box(Modifier.weight(1f)) {
                         val pkg = detailFor
                         when {
+                            page == "security" -> SecurityCheckScreen(onBack = { page = null }, actions = actions)
+                            page == "link" -> LinkCheckScreen(onBack = { page = null })
                             pkg != null -> AppDetailScreen(pkg, onBack = { detailFor = null }, actions = actions)
                             tab == Tab.Overview -> HomeScreen(
                                 actions = actions,
                                 onOpenApp = { detailFor = it },
                                 onOpenSettings = { tab = Tab.Settings },
                                 onShare = { showShare = true },
+                                onOpenPage = { page = it },
+                                onSetDataPack = { showDataPack = true },
+                                packVersion = packVersion,
                             )
                             tab == Tab.Apps -> AppsScreen(onChanged = actions.appSettingsChanged, onOpenApp = { detailFor = it })
-                            else -> SettingsScreen(actions)
+                            else -> SettingsScreen(actions, onOpenPage = { page = it }, onSetDataPack = { showDataPack = true })
                         }
                     }
-                    if (detailFor == null) TabBar(tab) { tab = it }
+                    if (detailFor == null && page == null) TabBar(tab) { tab = it }
                 }
             }
             if (actions.consentExplainer.value) {
                 ConsentExplainer(onContinue = actions.continueToConsent, onDismiss = actions.dismissExplainer)
+            }
+            if (actions.keepRunning.value) KeepRunningSheet(actions)
+            if (showDataPack) {
+                DataPackSheet(onDismiss = { showDataPack = false }, onSaved = {
+                    showDataPack = false
+                    packVersion++
+                    showHud("Saved")
+                })
             }
             HudPill(hud, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
             if (showShare) {
@@ -260,6 +282,9 @@ private fun HomeScreen(
     onOpenApp: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onShare: () -> Unit,
+    onOpenPage: (String) -> Unit,
+    onSetDataPack: () -> Unit,
+    packVersion: Int,
 ) {
     val context = LocalContext.current
     val hud = LocalHud.current
@@ -273,12 +298,18 @@ private fun HomeScreen(
 
     var crash by remember { mutableStateOf(CrashLog.read(context)) }
     var strictDns by remember { mutableStateOf(false) }
+    var keepRunningCard by remember { mutableStateOf(false) }
+    val monthTaka = remember(version, packVersion) { Savings.taka(context, Stats.mobileBytesThisMonth()) }
     LifecycleResumeEffect(Unit) {
         strictDns = actions.isPrivateDnsStrict()
+        keepRunningCard = shouldShowKeepRunning(context)
         Stats.refresh()
         onPauseOrDispose { }
     }
-    LaunchedEffect(state) { strictDns = actions.isPrivateDnsStrict() }
+    LaunchedEffect(state, actions.keepRunning.value) {
+        strictDns = actions.isPrivateDnsStrict()
+        keepRunningCard = shouldShowKeepRunning(context)
+    }
 
     // Count down while paused.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -324,6 +355,7 @@ private fun HomeScreen(
                 }
             }
             if (strictDns) PrivateDnsWarning(actions.openNetworkSettings)
+            if (keepRunningCard) KeepRunningCard(onOpen = actions.showKeepRunning)
         }
 
         // The orb
@@ -410,8 +442,39 @@ private fun HomeScreen(
                     Spacer(Modifier.height(14.dp))
                     IosHairline(0.dp)
                     Spacer(Modifier.height(10.dp))
-                    Text("About ${formatBytes(today.dataSavedBytes)} of mobile data saved", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Estimate: about 3 KB per blocked tracker and 30 KB per blocked ad.", color = Label2, fontSize = 11.sp)
+                    Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once.",
+                        color = Label2,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (monthTaka != null) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onSetDataPack),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "≈ ${Savings.format(monthTaka)} of mobile data saved this month",
+                                color = IosGreen,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text("Mobile data only, at your pack's price. An estimate.", color = Label2, fontSize = 11.sp)
+                    } else {
+                        Text(
+                            "See your savings in taka",
+                            color = AccentSoft,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClick = onSetDataPack)
+                                .padding(vertical = 2.dp),
+                        )
+                    }
                 }
             }
 
@@ -427,6 +490,19 @@ private fun HomeScreen(
                         Spacer(Modifier.width(12.dp))
                         PillButton("Share my week", onShare, background = Elevated, bordered = false)
                     }
+                }
+            }
+
+            // Safety tools
+            IosGroup {
+                IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
+                    Text("Security check", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Apps that can read your screen, messages or typing", color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
+                IosRow(onClick = { onOpenPage("link") }, trailing = { Chevron() }) {
+                    Text("Check a link", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Is a link someone sent you a scam? Check before opening", color = Label2, fontSize = 12.sp)
                 }
             }
 
@@ -460,7 +536,7 @@ private fun HomeScreen(
 private fun TopAppRow(pkg: String, count: Int, subtitle: String?, onClick: () -> Unit) {
     val context = LocalContext.current
     val grade by produceState<PrivacyGrade.Grade?>(null, pkg, count) {
-        value = withContext(Dispatchers.IO) { PrivacyGrade.of(context, pkg) }
+        value = if (isRealAppKey(pkg)) withContext(Dispatchers.IO) { PrivacyGrade.of(context, pkg) } else null
     }
     Row(
         Modifier
@@ -555,6 +631,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
     val hud = LocalHud.current
     var apps by remember { mutableStateOf<List<AppRow>?>(null) }
     var paused by remember { mutableStateOf(Prefs.pausedApps(context)) }
+    val cutOff = remember { Prefs.blockedApps(context) }
     var query by rememberSaveable { mutableStateOf("") }
     var segment by rememberSaveable { mutableStateOf("All") }
     val perApp by Stats.perApp.collectAsStateWithLifecycle()
@@ -614,6 +691,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
                 AppListRow(
                     app = app,
                     isProtected = isProtected,
+                    internetBlocked = app.packageName in cutOff,
                     blockedToday = perApp[app.packageName] ?: 0,
                     first = index == 0,
                     last = index == filtered.lastIndex,
@@ -644,6 +722,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
 private fun AppListRow(
     app: AppRow,
     isProtected: Boolean,
+    internetBlocked: Boolean,
     blockedToday: Int,
     first: Boolean,
     last: Boolean,
@@ -677,7 +756,11 @@ private fun AppListRow(
                     }
                 }
                 Text(
-                    if (isProtected) "$blockedToday blocked today · ${app.category}" else "Paused · Not filtered",
+                    when {
+                        !isProtected -> "Paused · Not filtered"
+                        internetBlocked -> "Internet blocked · ${app.category}"
+                        else -> "$blockedToday blocked today · ${app.category}"
+                    },
                     color = if (isProtected) Label2 else IosOrange,
                     fontSize = 12.sp,
                     fontWeight = if (isProtected) FontWeight.Normal else FontWeight.Medium,
@@ -703,13 +786,30 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
     val total = domains.sumOf { it.value }
     var paused by remember { mutableStateOf(packageName in Prefs.pausedApps(context)) }
     var allowed by remember { mutableStateOf(Prefs.allowedDomains(context)) }
+    var internetBlocked by remember { mutableStateOf(packageName in Prefs.blockedApps(context)) }
     var showHow by remember { mutableStateOf(false) }
-    val isRealApp = !packageName.startsWith("uid:") && packageName != "unknown" && packageName != "android"
+    var confirmAllow by remember { mutableStateOf<String?>(null) }
+    var undoDomain by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(undoDomain) {
+        if (undoDomain != null) {
+            delay(6000)
+            undoDomain = null
+        }
+    }
+    val isRealApp = isRealAppKey(packageName)
     val label = AppNames.label(context, packageName)
     val grade by produceState<PrivacyGrade.Grade?>(null, packageName, total) {
-        value = withContext(Dispatchers.IO) { PrivacyGrade.of(context, packageName) }
+        value = if (isRealApp) withContext(Dispatchers.IO) { PrivacyGrade.of(context, packageName) } else null
     }
 
+    fun setAllowed(domain: String, allow: Boolean) {
+        Prefs.setAllowed(context, domain, allow)
+        allowed = Prefs.allowedDomains(context)
+        actions.filtersChanged()
+        EventLog.add(context, if (allow) "Allowed $domain" else "Blocking $domain again", warning = allow)
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(IosBlack)) {
         NavBar(label, onBack)
         Column(
@@ -778,6 +878,20 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                 }
             }
 
+            if (AppNames.isGuess(packageName)) {
+                IosGroup {
+                    Text(
+                        "Android didn't say which app made these requests. They are shown under " +
+                            "${AppNames.label(context, AppNames.realPackage(packageName)).removePrefix("Probably ")} " +
+                            "because it was the only app that contacted the same servers today.",
+                        color = Label2,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+
             if (isRealApp) {
                 IosGroup {
                     IosSwitchRow(
@@ -788,11 +902,37 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                         val apply = {
                             Prefs.setPaused(context, packageName, paused = !protect)
                             paused = !protect
+                            if (!protect && internetBlocked) {
+                                // A paused app skips Unseen completely, so it can't stay blocked.
+                                Prefs.setInternetBlocked(context, packageName, false)
+                                internetBlocked = false
+                            }
                             actions.appSettingsChanged()
                             hud(if (protect) "$label protected" else "$label paused")
                         }
                         if (protect) apply() else auth("Pause protection for this app", apply)
                     }
+                    IosHairline()
+                    IosSwitchRow(
+                        title = "Block internet for this app",
+                        subtitle = if (internetBlocked)
+                            "This app can't reach the internet while Unseen is on. Good for offline games and tools."
+                        else "Cut this app off completely, for apps that don't need the internet.",
+                        checked = internetBlocked,
+                    ) { block ->
+                        Prefs.setInternetBlocked(context, packageName, block)
+                        internetBlocked = block
+                        if (block && paused) {
+                            Prefs.setPaused(context, packageName, false)
+                            paused = false
+                        }
+                        actions.appSettingsChanged()
+                        EventLog.add(context, if (block) "Internet blocked for $label" else "Internet allowed for $label")
+                        hud(if (block) "Internet blocked for $label" else "Internet allowed for $label")
+                    }
+                }
+                if (internetBlocked) {
+                    IosFooter("Apps already connected may keep working until you close and reopen them.")
                 }
             }
 
@@ -821,17 +961,10 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                             allowed = isAllowed,
                             onToggleAllow = {
                                 if (isAllowed) {
-                                    Prefs.setAllowed(context, domain, false)
-                                    allowed = Prefs.allowedDomains(context)
-                                    actions.filtersChanged()
+                                    setAllowed(domain, false)
                                     hud("Blocking $domain again")
                                 } else {
-                                    auth("Allow $domain") {
-                                        Prefs.setAllowed(context, domain, true)
-                                        allowed = Prefs.allowedDomains(context)
-                                        actions.filtersChanged()
-                                        hud("Allowed $domain")
-                                    }
+                                    confirmAllow = domain
                                 }
                             },
                         )
@@ -840,6 +973,33 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                 }
             }
         }
+    }
+    undoDomain?.let { domain ->
+        UndoBar(
+            "Allowed $domain",
+            onUndo = {
+                setAllowed(domain, false)
+                undoDomain = null
+                hud("Blocking $domain again")
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+    confirmAllow?.let { domain ->
+        ConfirmDialog(
+            title = "Allow this site?",
+            text = "$domain will no longer be blocked in any app. Only do this if something stopped working.",
+            confirm = "Allow",
+            onConfirm = {
+                confirmAllow = null
+                auth("Allow $domain") {
+                    setAllowed(domain, true)
+                    undoDomain = domain
+                }
+            },
+            onDismiss = { confirmAllow = null },
+        )
+    }
     }
 }
 
@@ -917,7 +1077,7 @@ private fun LabelledLine(label: String, value: String) {
 
 /** Frosted top bar with "‹ Back" and a centred title. */
 @Composable
-private fun NavBar(title: String, onBack: () -> Unit) {
+internal fun NavBar(title: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color(0xC7121214))) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
             Row(
@@ -948,7 +1108,7 @@ private fun NavBar(title: String, onBack: () -> Unit) {
 // ================================================================ settings
 
 @Composable
-private fun SettingsScreen(actions: ScreenActions) {
+private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit, onSetDataPack: () -> Unit) {
     val context = LocalContext.current
     val auth = LocalAuth.current
     val hud = LocalHud.current
@@ -1102,6 +1262,37 @@ private fun SettingsScreen(actions: ScreenActions) {
                         Text("Open Android settings", color = AccentSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(14.dp))
                     }
+                }
+            }
+        }
+
+        // Safety tools
+        Column {
+            IosSectionHeader("Safety tools")
+            IosGroup {
+                IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
+                    Text("Security check", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Apps that can read your screen, notifications or typing", color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
+                IosRow(onClick = { onOpenPage("link") }, trailing = { Chevron() }) {
+                    Text("Check a link", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Find out if a link is a known scam before opening it", color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
+                IosRow(onClick = actions.showKeepRunning, trailing = { Chevron() }) {
+                    Text("Keep Unseen running", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Stop your phone from turning protection off to save battery", color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
+                IosRow(onClick = onSetDataPack, trailing = { Chevron() }) {
+                    Text("Mobile data pack", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (Prefs.packPriceTaka(context) > 0) "৳${Prefs.packPriceTaka(context)} for ${Prefs.packGb(context)} GB · shows savings in taka"
+                        else "Set your pack's price to see savings in taka",
+                        color = Label2,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -1342,10 +1533,12 @@ private fun ShareSheet(onDismiss: () -> Unit, onShare: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+            val taka = Savings.taka(context, week.counts.mobileBytes)?.takeIf { it >= 1.0 }
             ShareCardPreview(
                 total = week.counts.total,
                 companies = week.companies,
-                dataSaved = formatBytes(week.counts.dataSavedBytes),
+                saved = if (taka != null) "~${Savings.format(taka)}" else "~${formatBytes(week.counts.dataSavedBytes)}",
+                savedLabel = if (taka != null) "Mobile data saved" else "Data saved",
                 version = appVersion(context),
             )
             Spacer(Modifier.height(16.dp))
@@ -1355,7 +1548,7 @@ private fun ShareSheet(onDismiss: () -> Unit, onShare: () -> Unit) {
 }
 
 @Composable
-private fun ShareCardPreview(total: Int, companies: Int, dataSaved: String, version: String) {
+private fun ShareCardPreview(total: Int, companies: Int, saved: String, savedLabel: String, version: String) {
     val shape = RoundedCornerShape(24.dp)
     Box(
         Modifier
@@ -1392,7 +1585,7 @@ private fun ShareCardPreview(total: Int, companies: Int, dataSaved: String, vers
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("$companies", "Companies kept out", Color.White, Modifier.weight(1f))
-                StatTile("~$dataSaved", "Data saved", IosGreen, Modifier.weight(1f))
+                StatTile(saved, savedLabel, IosGreen, Modifier.weight(1f))
             }
             Spacer(Modifier.weight(1f))
             IosHairline(0.dp)
@@ -1504,3 +1697,12 @@ private fun dayAndClock(millis: Long): String {
     }
     return "$day ${DateTimeFormatter.ofPattern("h:mm a").format(time)}"
 }
+
+@Composable
+private fun Chevron() {
+    Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = Label3, modifier = Modifier.size(14.dp))
+}
+
+/** A real installed app, as opposed to "unknown", "Android system" or a "probably" guess. */
+private fun isRealAppKey(key: String): Boolean =
+    !key.startsWith("uid:") && key != "unknown" && key != "android" && !AppNames.isGuess(key)

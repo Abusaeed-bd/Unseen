@@ -46,7 +46,7 @@ object ExportReport {
         val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME
 
         val report = JSONObject()
-        report.put("format", "unseen-report/1")
+        report.put("format", "unseen-report/2")
         report.put("generatedAt", iso.format(Instant.now().atZone(zone)))
         report.put("timeZone", zone.id)
 
@@ -69,6 +69,15 @@ object ExportReport {
             put("appLock", Prefs.lockEnabled(context))
             put("pausedApps", JSONArray(Prefs.pausedApps(context).sorted().map { appJson(context, it) }))
             put("allowedDomains", JSONArray(Prefs.allowedDomains(context).sorted()))
+            put("internetBlockedApps", JSONArray(Prefs.blockedApps(context).sorted().map { appJson(context, it) }))
+            put("dataPackSet", Prefs.packPriceTaka(context) > 0 && Prefs.packGb(context) > 0)
+        })
+        report.put("keepRunning", JSONObject().apply {
+            put("brand", SetupHelp.brand().name)
+            put("ignoresBatteryOptimizations", SetupHelp.ignoresBatteryOptimizations(context))
+            val stoppedAt = Prefs.stoppedByPhoneAt(context)
+            put("lastStoppedByPhone", if (stoppedAt == 0L) JSONObject.NULL else iso.format(Instant.ofEpochMilli(stoppedAt).atZone(zone)))
+            put("lastStoppedMinutes", Prefs.stoppedByPhoneMinutes(context))
         })
         report.put("lists", JSONObject().apply {
             put("trackers", Blocklist.sizeOf(Category.TRACKER))
@@ -89,7 +98,15 @@ object ExportReport {
                     put("ads", c.ads)
                     put("scams", c.scams)
                     put("gambling", c.gambling)
-                    put("dataSavedBytesEstimate", c.dataSavedBytes)
+                    put("dataSavedBytesEstimate", c.savedBytes)
+                    put("mobileBytesEstimate", c.mobileBytes)
+                    val extra = snap.extras[date]
+                    if (extra != null) {
+                        put("attempts", extra.attempts)
+                        put("protectedMinutes", extra.protectedMinutes)
+                        put("unattributed", extra.unattributed)
+                        put("creditedAsProbably", extra.guessed)
+                    }
                     snap.hours[date]?.let { put("perHour", JSONArray(it)) }
                 })
             }
@@ -113,6 +130,7 @@ object ExportReport {
                                             put("count", n)
                                             put("category", category?.name ?: "UNKNOWN")
                                             put("company", info.company)
+                                            put("kind", TrackerInfo.kindOf(domain)?.name ?: "UNKNOWN")
                                             put("knownCompany", TrackerInfo.isKnown(domain))
                                             put("allowedNow", Blocklist.isAllowed(domain))
                                         })

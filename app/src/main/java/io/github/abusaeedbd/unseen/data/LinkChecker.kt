@@ -1,0 +1,123 @@
+package io.github.abusaeedbd.unseen.data
+
+import io.github.abusaeedbd.unseen.dns.Category
+import java.net.IDN
+
+/**
+ * Checks a link someone sent you, on the phone, before you open it. It looks the site up in
+ * Unseen's lists and looks for common tricks. It never opens the link.
+ */
+object LinkChecker {
+
+    enum class Level { DANGEROUS, SUSPICIOUS, TRACKING, NOT_LISTED, NOT_A_LINK }
+
+    data class Verdict(val level: Level, val host: String?, val title: String, val reasons: List<String>)
+
+    private val URL = Regex("""(?i)\b((?:https?://)?(?:[a-z0-9\-¡-￿]+\.)+[a-z¡-￿]{2,}(?::\d+)?(?:[/?#][^\s]*)?)""")
+    private val IPV4_HOST = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+
+    private val SHORTENERS = setOf(
+        "bit.ly", "tinyurl.com", "t.co", "goo.gl", "cutt.ly", "is.gd", "rb.gy", "ow.ly", "shorturl.at",
+        "tiny.cc", "s.id", "rebrand.ly", "t.ly", "shorturl.com",
+    )
+
+    /** Endings that cost almost nothing to register and are common in scam pages. */
+    private val CHEAP_ENDINGS = setOf(
+        "top", "xyz", "click", "live", "buzz", "icu", "cyou", "rest", "monster", "sbs", "cfd", "lol", "shop", "online", "site",
+    )
+
+    private val MONEY_BAIT = listOf(
+        "bonus", "gift", "reward", "prize", "lottery", "giveaway", "claim", "airdrop", "promo", "cashback", "freemoney",
+    )
+    private val CASINO_CRYPTO = listOf("casino", "betting", "crypto", "usdt", "bitcoin", "btc", "invest", "trading")
+    private val BRANDS = listOf("bkash", "nagad", "facebook", "paypal", "binance", "grameenphone", "banglalink")
+
+    /** The first link in [text], with its host, or null. */
+    fun firstLink(text: String): Pair<String, String>? {
+        val match = URL.find(text) ?: return null
+        val url = match.value.trimEnd('.', ',', ')', ']', '"', '\'')
+        val host = hostOf(url) ?: return null
+        return url to host
+    }
+
+    fun hostOf(url: String): String? {
+        val withoutScheme = url.substringAfter("://", url)
+        val host = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringAfterLast('@').substringBefore(':').lowercase().trimEnd('.')
+        return host.takeIf { it.contains('.') }
+    }
+
+    /**
+     * [classify] is Unseen's list lookup (scam, tracker, ad, gambling or nothing).
+     * Pass it in so this can be tested without the lists.
+     */
+    fun check(text: String, classify: (String) -> Category?): Verdict {
+        val (url, host) = firstLink(text)
+            ?: return Verdict(Level.NOT_A_LINK, null, "No link found", listOf("Paste or share a message that contains a link."))
+
+        when (classify(host)) {
+            Category.SCAM -> return Verdict(
+                Level.DANGEROUS, host, "Dangerous: don't open this",
+                listOf(
+                    "This site is on a list of scam, phishing or malware sites.",
+                    "Don't enter your PIN, password or OTP, and don't send money.",
+                ),
+            )
+            Category.GAMBLING -> return Verdict(
+                Level.SUSPICIOUS, host, "Gambling site",
+                listOf("This is a betting or casino site. Many of them never pay out."),
+            )
+            Category.TRACKER, Category.AD -> return Verdict(
+                Level.TRACKING, host, "Ad or tracking link",
+                listOf("This link goes through an ad or tracking server. It is not on the scam lists."),
+            )
+            null -> {}
+        }
+
+        val reasons = mutableListOf<String>()
+        val ascii = try { IDN.toASCII(host) } catch (e: Exception) { host }
+        val labels = host.split('.')
+        val ending = labels.last()
+        val lowerUrl = url.lowercase()
+
+        if (IPV4_HOST.matches(host)) reasons += "The link is a bare number address instead of a website name."
+        if (ascii.contains("xn--")) reasons += "The name uses look-alike letters from other alphabets."
+        if (host in SHORTENERS) reasons += "It's a short link: you can't see where it really goes."
+        if (labels.size >= 5) reasons += "The address has many parts, a common trick to hide the real site."
+        BRANDS.firstOrNull { it in host }?.let { brand ->
+            if (!isOfficial(host, brand)) reasons += "It uses the name \"$brand\" but is not that company's real website."
+        }
+        val bait = MONEY_BAIT.any { it in lowerUrl }
+        val casino = CASINO_CRYPTO.any { it in lowerUrl }
+        if (bait && casino) {
+            reasons += "It promises a bonus or free money with crypto or a casino. Real companies and famous people don't give money away like this."
+        } else if (bait && ending in CHEAP_ENDINGS) {
+            reasons += "It promises a prize or free money on a cheap web address."
+        }
+
+        return if (reasons.isNotEmpty()) {
+            Verdict(Level.SUSPICIOUS, host, "Be careful with this link", reasons)
+        } else {
+            Verdict(
+                Level.NOT_LISTED, host, "Not on any danger list",
+                listOf(
+                    "Unseen found no known problem with this site.",
+                    "That doesn't prove it's safe: new scam sites appear every day. Never share your PIN or OTP.",
+                ),
+            )
+        }
+    }
+
+    private val OFFICIAL = mapOf(
+        "bkash" to listOf("bkash.com"),
+        "nagad" to listOf("nagad.com.bd"),
+        "facebook" to listOf("facebook.com", "facebook.net", "fb.com", "fb.me", "fbcdn.net"),
+        "paypal" to listOf("paypal.com"),
+        "binance" to listOf("binance.com"),
+        "grameenphone" to listOf("grameenphone.com"),
+        "banglalink" to listOf("banglalink.net"),
+    )
+
+    private fun isOfficial(host: String, brand: String): Boolean =
+        OFFICIAL[brand].orEmpty().any { host == it || host.endsWith(".$it") }
+}

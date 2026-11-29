@@ -13,7 +13,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         // prepare() returns null only when the user has already allowed Unseen's VPN.
         if (Prefs.wantOn(context) && VpnService.prepare(context) == null) {
-            UnseenVpnService.start(context)
+            UnseenVpnService.startAfterBoot(context)
         }
     }
 }

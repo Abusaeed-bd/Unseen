@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.github.abusaeedbd.unseen.R
 import io.github.abusaeedbd.unseen.data.Stats
+import io.github.abusaeedbd.unseen.data.Savings
 import io.github.abusaeedbd.unseen.data.formatBytes
 import java.io.File
 
@@ -101,7 +102,9 @@ object ShareCard {
         val tops = 850f
         val tiles = listOf(
             Triple("${week.companies}", "Companies kept out", white),
-            Triple("~${formatBytes(week.counts.dataSavedBytes)}", "Data saved", green),
+            Savings.taka(context, week.counts.mobileBytes)?.takeIf { it >= 1.0 }
+                ?.let { Triple("~${Savings.format(it)}", "Mobile data saved", green) }
+                ?: Triple("~${formatBytes(week.counts.dataSavedBytes)}", "Data saved", green),
         )
         tiles.forEachIndexed { i, (value, label, color) ->
             val left = pad + i * (tileW + 36f)

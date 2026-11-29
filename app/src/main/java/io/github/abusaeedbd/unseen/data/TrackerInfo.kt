@@ -1,133 +1,211 @@
 package io.github.abusaeedbd.unseen.data
 
-/** Who runs a tracker domain and what it collects, in plain words for the user. */
+import io.github.abusaeedbd.unseen.dns.Category
+
+/** Who runs a tracker domain and what it does, in plain, neutral words for the user. */
 object TrackerInfo {
 
-    data class Tracker(val company: String, val purpose: String)
+    /** What kind of service a domain is. Decides the label and the data-saved estimate. */
+    enum class Kind {
+        /** Serves ads (requests, images, videos). */
+        ADS,
+        /** Records how the app is used. */
+        ANALYTICS,
+        /** Tracks which ad made you install or open an app. */
+        ATTRIBUTION,
+        /** Records the screen and taps. */
+        SESSION,
+        /** Crash and error reports. */
+        CRASH,
+        /** The phone maker's own data collection and ads. */
+        MAKER,
+        /** Anything else that is on a public blocking list. */
+        OTHER,
+    }
 
-    private const val ADS = "Shows you targeted ads and tracks which ads you see"
+    data class Tracker(val company: String, val purpose: String, val kind: Kind)
+
+    private const val ADS = "Shows ads and records which ads you see"
     private const val ANALYTICS = "Records how you use the app: taps, screens, time spent"
-    private const val ATTRIBUTION = "Tracks which ad made you install or open the app"
+    private const val ATTRIBUTION = "Records which ad made you install or open the app"
     private const val SESSION = "Records your screen and taps inside the app"
+    private const val CRASH = "Sends crash reports and app usage data"
+    private const val MAKER = "The phone maker's own data collection and ads"
+
+    private fun ads(company: String) = Tracker(company, ADS, Kind.ADS)
+    private fun analytics(company: String, purpose: String = ANALYTICS) = Tracker(company, purpose, Kind.ANALYTICS)
+    private fun attribution(company: String) = Tracker(company, ATTRIBUTION, Kind.ATTRIBUTION)
+    private fun session(company: String) = Tracker(company, SESSION, Kind.SESSION)
+    private fun crash(company: String) = Tracker(company, CRASH, Kind.CRASH)
+    private fun maker(company: String) = Tracker(company, MAKER, Kind.MAKER)
 
     private val bySuffix: Map<String, Tracker> = mapOf(
-        "google-analytics.com" to Tracker("Google Analytics", ANALYTICS),
-        "app-measurement.com" to Tracker("Google Firebase Analytics", ANALYTICS),
-        "firebaselogging-pa.googleapis.com" to Tracker("Google Firebase", ANALYTICS),
-        "googleadservices.com" to Tracker("Google Ads", ADS),
-        "googlesyndication.com" to Tracker("Google AdSense", ADS),
-        "doubleclick.net" to Tracker("Google DoubleClick", ADS),
-        "adservice.google.com" to Tracker("Google Ads", ADS),
-        "admob.com" to Tracker("Google AdMob", ADS),
-        "an.facebook.com" to Tracker("Meta Audience Network", ADS),
-        "connect.facebook.net" to Tracker("Meta Pixel", ANALYTICS),
-        "pixel.facebook.com" to Tracker("Meta Pixel", ANALYTICS),
-        "analytics.tiktok.com" to Tracker("TikTok Analytics", ANALYTICS),
-        "analytics-sg.tiktok.com" to Tracker("TikTok Analytics", ANALYTICS),
-        "ads.tiktok.com" to Tracker("TikTok Ads", ADS),
-        "pangleglobal.com" to Tracker("Pangle (ByteDance)", ADS),
-        "pangle.io" to Tracker("Pangle (ByteDance)", ADS),
-        "appsflyer.com" to Tracker("AppsFlyer", ATTRIBUTION),
-        "appsflyersdk.com" to Tracker("AppsFlyer", ATTRIBUTION),
-        "adjust.com" to Tracker("Adjust", ATTRIBUTION),
-        "adjust.net.in" to Tracker("Adjust", ATTRIBUTION),
-        "kochava.com" to Tracker("Kochava", ATTRIBUTION),
-        "singular.net" to Tracker("Singular", ATTRIBUTION),
-        "branch.io" to Tracker("Branch", ATTRIBUTION),
-        "mixpanel.com" to Tracker("Mixpanel", ANALYTICS),
-        "amplitude.com" to Tracker("Amplitude", ANALYTICS),
-        "segment.io" to Tracker("Segment", ANALYTICS),
-        "mparticle.com" to Tracker("mParticle", ANALYTICS),
-        "flurry.com" to Tracker("Flurry (Yahoo)", ANALYTICS),
-        "appmetrica.yandex.net" to Tracker("Yandex AppMetrica", ANALYTICS),
-        "mobile.yandex.net" to Tracker("Yandex", ADS),
-        "clevertap-prod.com" to Tracker("CleverTap", ANALYTICS),
-        "wzrkt.com" to Tracker("CleverTap", ANALYTICS),
-        "moengage.com" to Tracker("MoEngage", ANALYTICS),
-        "webengage.com" to Tracker("WebEngage", ANALYTICS),
-        "hotjar.com" to Tracker("Hotjar", SESSION),
-        "hotjar.io" to Tracker("Hotjar", SESSION),
-        "smartlook.com" to Tracker("Smartlook", SESSION),
-        "uxcam.com" to Tracker("UXCam", SESSION),
-        "appcenter.ms" to Tracker("Microsoft App Center", ANALYTICS),
-        "aria.microsoft.com" to Tracker("Microsoft telemetry", ANALYTICS),
-        "events.data.microsoft.com" to Tracker("Microsoft telemetry", ANALYTICS),
-        "vortex.data.microsoft.com" to Tracker("Microsoft telemetry", ANALYTICS),
-        "telemetry.microsoft.com" to Tracker("Microsoft telemetry", ANALYTICS),
-        "ads-twitter.com" to Tracker("X (Twitter) Ads", ADS),
-        "ads-api.twitter.com" to Tracker("X (Twitter) Ads", ADS),
-        "analytics.twitter.com" to Tracker("X (Twitter) Analytics", ANALYTICS),
-        "crashlytics.com" to Tracker("Google Crashlytics", "Sends crash and usage reports"),
-        "onesignal.com" to Tracker("OneSignal", ANALYTICS),
-        "bugsnag.com" to Tracker("Bugsnag", "Sends crash and usage reports"),
-        "sentry.io" to Tracker("Sentry", "Sends crash and usage reports"),
-        "newrelic.com" to Tracker("New Relic", ANALYTICS),
-        "nr-data.net" to Tracker("New Relic", ANALYTICS),
-        "applovin.com" to Tracker("AppLovin", ADS),
-        "applvn.com" to Tracker("AppLovin", ADS),
-        "unity3d.com" to Tracker("Unity Ads", ADS),
-        "ironsrc.com" to Tracker("ironSource", ADS),
-        "ironsrc.mobi" to Tracker("ironSource", ADS),
-        "supersonicads.com" to Tracker("ironSource", ADS),
-        "vungle.com" to Tracker("Vungle (Liftoff)", ADS),
-        "liftoff.io" to Tracker("Liftoff", ADS),
-        "chartboost.com" to Tracker("Chartboost", ADS),
-        "adcolony.com" to Tracker("AdColony", ADS),
-        "inmobi.com" to Tracker("InMobi", ADS),
-        "startapp.com" to Tracker("Start.io", ADS),
-        "start.io" to Tracker("Start.io", ADS),
-        "mintegral.com" to Tracker("Mintegral", ADS),
-        "mintegral.net" to Tracker("Mintegral", ADS),
-        "rayjump.com" to Tracker("Mintegral", ADS),
-        "smaato.net" to Tracker("Smaato", ADS),
-        "fyber.com" to Tracker("Fyber (DT Exchange)", ADS),
-        "inner-active.mobi" to Tracker("Fyber (DT Exchange)", ADS),
-        "tapjoy.com" to Tracker("Tapjoy", ADS),
-        "tapjoyads.com" to Tracker("Tapjoy", ADS),
-        "mopub.com" to Tracker("MoPub", ADS),
-        "bidmachine.io" to Tracker("BidMachine", ADS),
-        "yandexadexchange.net" to Tracker("Yandex Ads", ADS),
-        "adnxs.com" to Tracker("Xandr (Microsoft)", ADS),
-        "amazon-adsystem.com" to Tracker("Amazon Ads", ADS),
-        "criteo.com" to Tracker("Criteo", ADS),
-        "criteo.net" to Tracker("Criteo", ADS),
-        "pubmatic.com" to Tracker("PubMatic", ADS),
-        "rubiconproject.com" to Tracker("Magnite", ADS),
-        "openx.net" to Tracker("OpenX", ADS),
-        "taboola.com" to Tracker("Taboola", ADS),
-        "outbrain.com" to Tracker("Outbrain", ADS),
-        "moatads.com" to Tracker("Moat (Oracle)", ANALYTICS),
-        "scorecardresearch.com" to Tracker("Comscore", ANALYTICS),
-        "quantserve.com" to Tracker("Quantcast", ADS),
-        "adsrvr.org" to Tracker("The Trade Desk", ADS),
-        "bidswitch.net" to Tracker("BidSwitch", ADS),
-        "casalemedia.com" to Tracker("Index Exchange", ADS),
-        "media.net" to Tracker("Media.net", ADS),
-        "yieldmo.com" to Tracker("Yieldmo", ADS),
-        "3lift.com" to Tracker("TripleLift", ADS),
-        "sharethrough.com" to Tracker("Sharethrough", ADS),
-        "teads.tv" to Tracker("Teads", ADS),
+        // Google
+        "google-analytics.com" to analytics("Google Analytics"),
+        "analytics.google.com" to analytics("Google Analytics"),
+        "app-measurement.com" to analytics("Google Firebase Analytics"),
+        "firebaselogging-pa.googleapis.com" to analytics("Google Firebase"),
+        "firebaselogging.googleapis.com" to analytics("Google Firebase"),
+        "googletagmanager.com" to analytics("Google Tag Manager"),
+        "gvt2.com" to analytics("Google (Chrome)", "Sends Chrome's connection and network reports to Google"),
+        "crashlytics.com" to crash("Google Crashlytics"),
+        "crashlyticsreports-pa.googleapis.com" to crash("Google Crashlytics"),
+        "googleadservices.com" to ads("Google Ads"),
+        "googlesyndication.com" to ads("Google AdSense"),
+        "googletagservices.com" to ads("Google Ad Manager"),
+        "doubleclick.net" to ads("Google DoubleClick"),
+        "2mdn.net" to ads("Google DoubleClick"),
+        "adservice.google.com" to ads("Google Ads"),
+        "ogads-pa.googleapis.com" to ads("Google Ads"),
+        "fundingchoicesmessages.google.com" to ads("Google Ads"),
+        "admob.com" to ads("Google AdMob"),
+        // Meta, TikTok / ByteDance
+        "an.facebook.com" to ads("Meta Audience Network"),
+        "connect.facebook.net" to analytics("Meta Pixel"),
+        "pixel.facebook.com" to analytics("Meta Pixel"),
+        "analytics.tiktok.com" to analytics("TikTok Analytics"),
+        "analytics-sg.tiktok.com" to analytics("TikTok Analytics"),
+        "ads.tiktok.com" to ads("TikTok Ads"),
+        "pangleglobal.com" to ads("Pangle (ByteDance)"),
+        "pangle.io" to ads("Pangle (ByteDance)"),
+        "tiktokpangle.us" to ads("Pangle (ByteDance)"),
+        "isnssdk.com" to analytics("ByteDance"),
+        // Install and ad attribution
+        "appsflyer.com" to attribution("AppsFlyer"),
+        "appsflyersdk.com" to attribution("AppsFlyer"),
+        "adjust.com" to attribution("Adjust"),
+        "adjust.net.in" to attribution("Adjust"),
+        "kochava.com" to attribution("Kochava"),
+        "singular.net" to attribution("Singular"),
+        "branch.io" to attribution("Branch"),
+        "trk.pinterest.com" to attribution("Pinterest"),
+        // Analytics
+        "mixpanel.com" to analytics("Mixpanel"),
+        "amplitude.com" to analytics("Amplitude"),
+        "segment.io" to analytics("Segment"),
+        "mparticle.com" to analytics("mParticle"),
+        "flurry.com" to analytics("Flurry (Yahoo)"),
+        "appmetrica.yandex.net" to analytics("Yandex AppMetrica"),
+        "mc.yandex.ru" to analytics("Yandex Metrica"),
+        "mobile.yandex.net" to ads("Yandex"),
+        "clevertap-prod.com" to analytics("CleverTap"),
+        "wzrkt.com" to analytics("CleverTap"),
+        "moengage.com" to analytics("MoEngage"),
+        "webengage.com" to analytics("WebEngage"),
+        "hansel.io" to analytics("Hansel"),
+        "onesignal.com" to analytics("OneSignal"),
+        "pushengage.com" to analytics("PushEngage", "Sends website notifications and records who reads them"),
+        "newrelic.com" to analytics("New Relic"),
+        "nr-data.net" to analytics("New Relic"),
+        "scorecardresearch.com" to analytics("Comscore"),
+        "chartbeat.com" to analytics("Chartbeat"),
+        "cloudflareinsights.com" to analytics("Cloudflare Web Analytics"),
+        "sharethis.com" to analytics("ShareThis"),
+        "moatads.com" to analytics("Moat (Oracle)"),
+        "siftscience.com" to analytics("Sift", "Checks your device and behaviour to detect fraud"),
+        "cookielaw.org" to Tracker("OneTrust", "Cookie-consent banner service", Kind.OTHER),
+        "global.telemetry.insights.video.a2z.com" to analytics("Amazon", "Sends video playback data to Amazon"),
+        // Session recording
+        "hotjar.com" to session("Hotjar"),
+        "hotjar.io" to session("Hotjar"),
+        "smartlook.com" to session("Smartlook"),
+        "uxcam.com" to session("UXCam"),
+        "clarity.ms" to session("Microsoft Clarity"),
+        // Microsoft
+        "appcenter.ms" to analytics("Microsoft App Center"),
+        "aria.microsoft.com" to analytics("Microsoft telemetry"),
+        "events.data.microsoft.com" to analytics("Microsoft telemetry"),
+        "vortex.data.microsoft.com" to analytics("Microsoft telemetry"),
+        "telemetry.microsoft.com" to analytics("Microsoft telemetry"),
+        "exp-tas.com" to analytics("Microsoft", "Tests app features on users and records results"),
+        // X
+        "ads-twitter.com" to ads("X (Twitter) Ads"),
+        "ads-api.twitter.com" to ads("X (Twitter) Ads"),
+        "analytics.twitter.com" to analytics("X (Twitter) Analytics"),
+        // Crash reporting
+        "bugsnag.com" to crash("Bugsnag"),
+        "sentry.io" to crash("Sentry"),
+        // Ad networks
+        "applovin.com" to ads("AppLovin"),
+        "applvn.com" to ads("AppLovin"),
+        "unity3d.com" to ads("Unity Ads"),
+        "ironsrc.com" to ads("ironSource"),
+        "ironsrc.mobi" to ads("ironSource"),
+        "supersonicads.com" to ads("ironSource"),
+        "vungle.com" to ads("Vungle (Liftoff)"),
+        "liftoff.io" to ads("Liftoff"),
+        "chartboost.com" to ads("Chartboost"),
+        "adcolony.com" to ads("AdColony"),
+        "inmobi.com" to ads("InMobi"),
+        "startapp.com" to ads("Start.io"),
+        "start.io" to ads("Start.io"),
+        "startappservice.com" to ads("Start.io"),
+        "mintegral.com" to ads("Mintegral"),
+        "mintegral.net" to ads("Mintegral"),
+        "rayjump.com" to ads("Mintegral"),
+        "smaato.net" to ads("Smaato"),
+        "fyber.com" to ads("Fyber (DT Exchange)"),
+        "inner-active.mobi" to ads("Fyber (DT Exchange)"),
+        "tapjoy.com" to ads("Tapjoy"),
+        "tapjoyads.com" to ads("Tapjoy"),
+        "mopub.com" to ads("MoPub"),
+        "bidmachine.io" to ads("BidMachine"),
+        "yandexadexchange.net" to ads("Yandex Ads"),
+        "adnxs.com" to ads("Xandr (Microsoft)"),
+        "amazon-adsystem.com" to ads("Amazon Ads"),
+        "criteo.com" to ads("Criteo"),
+        "criteo.net" to ads("Criteo"),
+        "pubmatic.com" to ads("PubMatic"),
+        "rubiconproject.com" to ads("Magnite"),
+        "openx.net" to ads("OpenX"),
+        "taboola.com" to ads("Taboola"),
+        "outbrain.com" to ads("Outbrain"),
+        "quantserve.com" to ads("Quantcast"),
+        "adsrvr.org" to ads("The Trade Desk"),
+        "bidswitch.net" to ads("BidSwitch"),
+        "casalemedia.com" to ads("Index Exchange"),
+        "media.net" to ads("Media.net"),
+        "yieldmo.com" to ads("Yieldmo"),
+        "3lift.com" to ads("TripleLift"),
+        "sharethrough.com" to ads("Sharethrough"),
+        "teads.tv" to ads("Teads"),
+        "anymind360.com" to ads("AnyMind"),
+        "btloader.com" to ads("Blockthrough"),
+        "id5-sync.com" to ads("ID5"),
+        "tsyndicate.com" to ads("TrafficStars"),
+        "adx.opera.com" to ads("Opera Ads"),
+        "op-mobile.opera.com" to ads("Opera Ads"),
+        // Phone makers
+        "heytapmobi.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
+        "heytapmobile.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
+        "heytapdl.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
+        "ad.intl.xiaomi.com" to maker("Xiaomi"),
+        "adv.sec.intl.miui.com" to maker("Xiaomi"),
+        "tracking.intl.miui.com" to maker("Xiaomi"),
+        "data.mistat.intl.xiaomi.com" to maker("Xiaomi"),
+        "samsungads.com" to maker("Samsung"),
     )
 
     /** What to tell the user about a blocked domain, using why it was blocked. */
-    fun describe(domain: String, category: io.github.abusaeedbd.unseen.dns.Category?): Tracker {
+    fun describe(domain: String, category: Category?): Tracker {
         val known = lookup(domain)
         return when (category) {
-            io.github.abusaeedbd.unseen.dns.Category.SCAM ->
-                Tracker("Dangerous site", "Known scam, phishing or malware site")
-            io.github.abusaeedbd.unseen.dns.Category.GAMBLING ->
-                Tracker("Gambling site", "Betting or casino site")
-            io.github.abusaeedbd.unseen.dns.Category.AD ->
+            Category.SCAM -> Tracker("Dangerous site", "Known scam, phishing or malware site", Kind.OTHER)
+            Category.GAMBLING -> Tracker("Gambling site", "Betting or casino site", Kind.OTHER)
+            Category.AD ->
                 if (known !== UNKNOWN) known
-                else Tracker("Ad or tracking server", "On public ad-blocking lists: shows ads or collects data about you")
+                else Tracker("Ad or tracking server", "On public ad-blocking lists: shows ads or collects data about you", Kind.OTHER)
             else -> known
         }
     }
 
-    private val UNKNOWN = Tracker("Tracker", "Collects data about you for ads or analytics")
+    private val UNKNOWN = Tracker("Tracker", "Collects data about you for ads or analytics", Kind.OTHER)
 
     /** True when we know which company runs this domain. */
     fun isKnown(domain: String): Boolean = lookup(domain) !== UNKNOWN
+
+    /** The kind of a known domain, or null when we don't know who runs it. */
+    fun kindOf(domain: String): Kind? = lookup(domain).takeIf { it !== UNKNOWN }?.kind
 
     fun lookup(domain: String): Tracker {
         var d = domain.lowercase().trimEnd('.')
@@ -139,4 +217,17 @@ object TrackerInfo {
         }
         return UNKNOWN
     }
+
+    /**
+     * A careful estimate of data a blocked request would have used. Ad servers send pictures
+     * and videos; everything else is a small report. Kept low on purpose.
+     */
+    fun estimatedBytes(domain: String, category: Category): Long = when (category) {
+        Category.AD -> if (kindOf(domain) == Kind.ADS) AD_SERVER_BYTES else SMALL_BYTES * 2
+        Category.TRACKER -> if (kindOf(domain) == Kind.ADS) AD_SERVER_BYTES else SMALL_BYTES
+        Category.SCAM, Category.GAMBLING -> 0L
+    }
+
+    const val AD_SERVER_BYTES = 20_000L
+    const val SMALL_BYTES = 1_000L
 }

@@ -104,3 +104,11 @@ yieldmo.com
 3lift.com
 sharethrough.com
 teads.tv
+
+# Phone makers' own data collection and ads (seen in Unseen reports, Nov 2026)
+ads.heytapmobi.com
+ads.heytapmobile.com
+ad.intl.xiaomi.com
+adv.sec.intl.miui.com
+tracking.intl.miui.com
+data.mistat.intl.xiaomi.com

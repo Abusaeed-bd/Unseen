@@ -1,0 +1,45 @@
+# Changelog
+
+## 0.3.4
+
+Built from four real-world export reports (OnePlus, Nothing, Xiaomi, OPPO).
+
+**Honest numbers**
+- Repeats of the same app + blocked server within a minute count once; the raw number
+  of attempts is kept in the export report.
+- Analytics and crash-report servers found on ad lists now count as trackers, not ads.
+- New, careful data-saved estimate: about 20 KB per blocked ad server and 1 KB per other
+  request (before: 30 KB per ad, 3 KB per tracker).
+- Mobile data and Wi-Fi are counted separately.
+- About 40 more company names (Chrome reports, Google ad CDNs, Opera Ads, Start.io,
+  TrafficStars, Yandex Metrica, Microsoft Clarity, Pinterest, Sift and others).
+
+**Who made the request**
+- Asks Android twice which app made a request (some OPPO phones miss the first time).
+- If Android still can't say, the request is shown as "Probably <app>" only when exactly
+  one app contacted that server that day; otherwise it stays "Unknown app".
+
+**Phone makers**
+- OPPO / OnePlus / Realme (HeyTap) and Xiaomi data collection is blocked and labelled.
+- The built-in virus scanner (`shepherd.ff.avast.com`) and Xiaomi's permission manager
+  (`authbe.sec.intl.miui.com`) are never blocked.
+
+**Keep protection running**
+- Notices when the phone stopped Unseen to save battery, logs it, and sends a notice.
+- "Keep Unseen running" guide with steps for each phone brand, a one-tap battery
+  exemption, and a button to the brand's auto-start screen.
+- Minutes protected per day are recorded.
+
+**New**
+- Security check: apps with Accessibility, device admin, notification or keyboard access.
+- Link checker: in the app, or share any message to "Check link with Unseen".
+- Unseen's own scam list, starting with `fearwin.com` (fake "celebrity crypto casino").
+- Block internet for a single app.
+- Savings in taka from your mobile data pack's price, on Overview and on the share card.
+- Allowing a site now asks first and offers Undo.
+- Paused apps that aren't installed show their real name (bKash, Nagad, Rocket).
+
+**Export report**
+- Format `unseen-report/2`: attempts, protected minutes, unattributed requests, mobile
+  data estimate, domain kind, blocked-internet apps, battery settings and the last time
+  the phone stopped Unseen.

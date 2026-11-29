@@ -17,7 +17,7 @@ make before they connect):
 
 All other internet traffic goes out directly, as usual.
 
-## Features (v0.3)
+## Features (v0.3.4)
 
 **Protection**
 - One-tap protection on/off, plus a Quick Settings tile
@@ -27,9 +27,17 @@ All other internet traffic goes out directly, as usual.
 - "Pause for 10 minutes" for banking apps; protection comes back by itself
 - Pause protection for a single app; allow a single site if blocking it broke something
 - bKash, Nagad and Rocket are left out by default (they refuse to run with a VPN on)
+- Block internet for a single app (for offline games and tools)
+- Phone makers' own data collection (OPPO / OnePlus / Realme HeyTap, Xiaomi) is blocked
+- The phone's own virus scanner and permission manager are never blocked
 
 **Awareness**
-- Today and last-7-days counts, with an estimate of mobile data saved
+- Today and last-7-days counts. When an app retries the same blocked server, repeats
+  within a minute count once, so the numbers stay honest
+- A careful estimate of data saved, and of money saved on mobile data, in taka, using
+  your own data pack's price
+- When Android doesn't say which app made a request, it is shown as "Probably <app>"
+  only if a single app contacted that server that day
 - For each app: which companies it tried to send data to, and why
 - A–F privacy grade per app (tracker companies + sensitive permissions)
 - Weekly report notification every Friday evening, and a "Share my week" image
@@ -38,6 +46,12 @@ All other internet traffic goes out directly, as usual.
 - App lock: fingerprint/PIN before protection can be turned off or apps paused
 - Alert and history entry if protection is turned off from phone settings
 - Guide to Android's Always-on VPN
+- Notices when the phone stops Unseen to save battery, and shows how to prevent it
+  on Xiaomi, OPPO / OnePlus / Realme, Vivo, Tecno / Infinix, Samsung and Huawei
+- Security check: lists apps with Accessibility, device admin, notification or
+  keyboard access, and marks the ones worth a look
+- Link checker: paste a link, or share a message to "Check link with Unseen", to see
+  whether it is a known scam before opening it
 
 ## Known limits
 
@@ -45,7 +59,10 @@ All other internet traffic goes out directly, as usual.
   can't see DNS. The app shows a warning; set Private DNS to *Automatic* or *Off*.
 - Only one VPN can run at a time on Android.
 - Apps that use their own encrypted DNS can bypass DNS blocking.
-- Per-app counts reset when the app process restarts.
+- Some phones stop background apps to save battery. Unseen tells you when this
+  happened and how to stop it, but can't prevent it on its own.
+- "Block internet for this app" works through DNS: apps that connect by IP address
+  can still get through.
 
 ## Build
 
