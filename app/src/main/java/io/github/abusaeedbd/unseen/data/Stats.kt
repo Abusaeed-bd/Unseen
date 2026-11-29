@@ -317,6 +317,10 @@ object Stats {
         extras = HashMap(extras),
     )
 
+    /** Minutes protection actually ran today. */
+    @Synchronized
+    fun protectedMinutesToday(): Int = extras[todayKey()]?.protectedMinutes ?: 0
+
     /** Re-reads "today" (after midnight the screens should start from zero). */
     @Synchronized
     fun refresh() = publish()

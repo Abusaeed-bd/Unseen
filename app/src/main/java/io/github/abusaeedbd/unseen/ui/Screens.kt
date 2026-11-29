@@ -18,6 +18,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,6 +86,8 @@ import io.github.abusaeedbd.unseen.data.ListUpdater
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.PrivacyGrade
 import io.github.abusaeedbd.unseen.data.Savings
+import io.github.abusaeedbd.unseen.data.SecurityCheck
+import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.Stats
 import io.github.abusaeedbd.unseen.data.TrackerInfo
 import io.github.abusaeedbd.unseen.data.formatBytes
@@ -200,31 +204,31 @@ fun UnseenScreen(actions: ScreenActions) {
 
 @Composable
 private fun TabBar(current: Tab, onSelect: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color(0xF0161618))) {
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))
+    Column(Modifier.fillMaxWidth().background(IosBlack)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Grouped))
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 10.dp),
+                .padding(top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Tab.entries.forEach { item ->
                 val active = item == current
-                Column(
+                Box(
                     Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = Role.Tab) { onSelect(item) }
-                        .padding(horizontal = 18.dp, vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (active) Accent else Color.Transparent)
+                        .clickable(role = Role.Tab, onClickLabel = item.title) { onSelect(item) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    Icon(
-                        painterResource(item.icon),
-                        contentDescription = null,
-                        tint = if (active) Accent else Label2,
-                        modifier = Modifier.size(24.dp),
+                    Text(
+                        item.title.uppercase(),
+                        color = if (active) Color.White else Color(0xFF8A8A8A),
+                        fontSize = 12.sp,
+                        fontFamily = Mono,
+                        letterSpacing = 1.sp,
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Text(item.title, color = if (active) Accent else Label2, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -243,7 +247,7 @@ private fun Onboarding(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(16.dp))
-        ProtectionOrb(state = Protection.ON, onClick = {})
+        DotText("UNSEEN", dot = 6.dp)
         Spacer(Modifier.height(12.dp))
         LargeTitle("Welcome to Unseen")
         Text("Apps can't watch what they can't see.", color = Label2, fontSize = 15.sp)
@@ -327,27 +331,22 @@ private fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 32.dp)
     ) {
-        // Large title header
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) {
-            Column(Modifier.weight(1f)) {
-                LargeTitle("Unseen")
-                Text("Apps can't watch what they can't see.", color = Label2, fontSize = 13.sp)
-            }
+        // Header: settings button, then the dot wordmark
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.End) {
             Box(
                 Modifier
-                    .padding(top = 6.dp)
-                    .size(36.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(Grouped)
-                    .border(0.5.dp, CardBorder, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Settings", onClick = onOpenSettings),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = AccentSoft, modifier = Modifier.size(19.dp))
+                Icon(painterResource(R.drawable.ic_tab_settings), contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
+        DotText("UNSEEN", dot = 5.dp, modifier = Modifier.padding(start = 24.dp, top = 20.dp))
 
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             crash?.let { report ->
                 CrashCard(report) {
                     CrashLog.clear(context)
@@ -356,159 +355,170 @@ private fun HomeScreen(
             }
             if (strictDns) PrivateDnsWarning(actions.openNetworkSettings)
             if (keepRunningCard) KeepRunningCard(onOpen = actions.showKeepRunning)
-        }
 
-        // The orb
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ProtectionOrb(state) {
-                when (state) {
-                    Protection.OFF -> actions.turnOn()
-                    Protection.ON -> actions.turnOff()
-                    Protection.PAUSED -> {
-                        actions.resume()
-                        hud("Protection resumed")
-                    }
-                }
-            }
-            Text(
-                when (state) {
-                    Protection.ON -> "Protection is ON"
-                    Protection.PAUSED -> "Paused"
-                    Protection.OFF -> "Protection is OFF"
-                },
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            if (state == Protection.PAUSED) {
-                Text(
-                    buildAnnotatedString {
-                        append("Resumes in ")
-                        withStyle(SpanStyle(color = IosOrange, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)) {
-                            append(countdown(pausedUntil - now))
+            // The big protection pill
+            ProtectionPill(
+                state = state,
+                countdown = if (state == Protection.PAUSED) countdown(pausedUntil - now) else null,
+                onClick = {
+                    when (state) {
+                        Protection.OFF -> actions.turnOn()
+                        Protection.ON -> actions.turnOff()
+                        Protection.PAUSED -> {
+                            actions.resume()
+                            hud("Protection resumed")
                         }
-                    },
-                    color = Label2,
-                    fontSize = 13.sp,
-                )
-            } else {
-                Text(if (state == Protection.ON) "Tap to turn off" else "Tap to turn on", color = Label2, fontSize = 13.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            when (state) {
-                Protection.PAUSED -> PillButton("Resume now", onClick = {
-                    actions.resume()
-                    hud("Protection resumed")
-                }, background = IosOrange, textColor = Color.Black, bordered = false)
-                Protection.ON -> PillButton("Pause for 10 minutes", onClick = { actions.pause(10) })
-                Protection.OFF -> {}
+                    }
+                },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state != Protection.OFF) {
+                    SmallPill(
+                        text = if (state == Protection.PAUSED) "Resume" else "Pause 10m",
+                        icon = if (state == Protection.PAUSED) R.drawable.ic_chevron_right else null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (state == Protection.PAUSED) {
+                                actions.resume()
+                                hud("Protection resumed")
+                            } else actions.pause(10)
+                        },
+                    )
+                }
+                SmallPill(text = "Check link", icon = null, modifier = Modifier.weight(1f), onClick = { onOpenPage("link") })
             }
             if (state != Protection.OFF) {
                 Text(
-                    "Handy for banking apps that won't open while Unseen is on.",
+                    "Pause is handy for banking apps that won't open while Unseen is on.",
                     color = Label3,
                     fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp).widthIn(max = 260.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
         }
 
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Card 1: blocked today
-            IosGroup {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1f)) {
-                            Text("%,d".format(today.total), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
-                            Text("blocked today", color = Label2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Today
+            val minutes = remember(version) { Stats.protectedMinutesToday() }
+            Column {
+                IosSectionHeader("Today")
+                IosGroup {
+                    Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp)) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Column(Modifier.weight(1f)) {
+                                DotText(today.total.toString(), dot = 7.dp)
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    if (minutes > 0) "blocked · ${SetupHelp.duration(minutes.toLong())} protected" else "blocked today",
+                                    color = SoftWhite,
+                                    fontSize = 14.sp,
+                                )
+                            }
+                            DotRing(fraction = minutes / 1440f, on = if (state == Protection.ON) Accent else SoftWhite)
                         }
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(IosGreen.copy(alpha = 0.15f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text("On-Device DNS", color = IosGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(18.dp))
+                        IosHairline(0.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Row {
+                            MiniStat("%,d".format(today.trackers), "Trackers", Modifier.weight(1f))
+                            MiniStat("%,d".format(today.ads), "Ads", Modifier.weight(1f))
+                            MiniStat("%,d".format(today.scams), "Scam sites", Modifier.weight(1f), if (today.scams > 0) Danger else Color.White)
                         }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CountPill("Trackers", today.trackers, Accent, AccentSoft)
-                        CountPill("Ads", today.ads, IosBlue, IosCyan)
-                        CountPill("Scams", today.scams, if (today.scams > 0) IosOrange else IosGreen, if (today.scams > 0) IosOrange else IosGreen)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    IosHairline(0.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once.",
-                        color = Label2,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (monthTaka != null) {
-                        Row(
-                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onSetDataPack),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "≈ ${Savings.format(monthTaka)} of mobile data saved this month",
-                                color = IosGreen,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Text("Mobile data only, at your pack's price. An estimate.", color = Label2, fontSize = 11.sp)
-                    } else {
+                        Spacer(Modifier.height(14.dp))
+                        Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "See your savings in taka",
-                            color = AccentSoft,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(role = Role.Button, onClick = onSetDataPack)
-                                .padding(vertical = 2.dp),
+                            "Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once.",
+                            color = Label2,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
                         )
                     }
                 }
             }
 
-            // Card 2: last 7 days
+            // Saved (light tile) + Security
+            val securityCount by produceState<Int?>(null, Unit) {
+                value = withContext(Dispatchers.IO) {
+                    try {
+                        SecurityCheck.run(context).count { it.risk != SecurityCheck.Risk.OK }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Paper)
+                        .clickable(role = Role.Button, onClickLabel = "Set data pack price", onClick = onSetDataPack)
+                        .padding(18.dp)
+                ) {
+                    Text("SAVED · MONTH", color = Color(0xFF555555), fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (monthTaka != null) {
+                        DotText(Savings.format(monthTaka), dot = 4.dp, color = Color.Black)
+                        Spacer(Modifier.height(8.dp))
+                        Text("mobile data at your pack's price, about", color = Color(0xFF444444), fontSize = 12.sp, lineHeight = 16.sp)
+                    } else {
+                        Text("See it in taka", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Tap to add your data pack price", color = Color(0xFF444444), fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Grouped)
+                        .clickable(role = Role.Button, onClickLabel = "Open security check") { onOpenPage("security") }
+                        .padding(18.dp)
+                ) {
+                    val n = securityCount
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (n != null && n > 0) Danger else SoftWhite))
+                        Spacer(Modifier.width(8.dp))
+                        Text("SECURITY", color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        when {
+                            n == null -> "Security check"
+                            n == 0 -> "Nothing risky found"
+                            n == 1 -> "1 app worth a look"
+                            else -> "$n apps worth a look"
+                        },
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 22.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("Open check ›", color = Label2, fontSize = 12.sp)
+                }
+            }
+
+            // Last 7 days
             IosGroup {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Last 7 days", color = Label2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("%,d blocked".format(week.counts.total), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("LAST 7 DAYS", color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                        Text("%,d blocked".format(week.counts.total), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                         Text("${week.companies} companies kept out · about ${formatBytes(week.counts.dataSavedBytes)} saved", color = Label2, fontSize = 12.sp)
                     }
                     if (week.counts.total > 0) {
                         Spacer(Modifier.width(12.dp))
-                        PillButton("Share my week", onShare, background = Elevated, bordered = false)
+                        PillButton("Share", onShare, background = Elevated)
                     }
-                }
-            }
-
-            // Safety tools
-            IosGroup {
-                IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
-                    Text("Security check", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Apps that can read your screen, messages or typing", color = Label2, fontSize = 12.sp)
-                }
-                IosHairline()
-                IosRow(onClick = { onOpenPage("link") }, trailing = { Chevron() }) {
-                    Text("Check a link", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Is a link someone sent you a scam? Check before opening", color = Label2, fontSize = 12.sp)
                 }
             }
 
             // Card 3: most tracker requests today
             Column {
-                IosSectionHeader("Most tracker requests today", trailing = if (perApp.isNotEmpty()) "Grade" else null)
+                IosSectionHeader("Who tried today", trailing = if (perApp.isNotEmpty()) "Grade" else null)
                 IosGroup {
                     val top = perApp.entries.sortedByDescending { it.value }.take(5)
                     if (top.isEmpty()) {
@@ -552,9 +562,98 @@ private fun TopAppRow(pkg: String, count: Int, subtitle: String?, onClick: () ->
             if (subtitle != null) Text(subtitle, color = Label2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         grade?.let { GradeBadge(it.letter, 24.dp, 7.dp) }
-        Text("$count", color = Label2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 32.dp))
+        Text("$count", color = Color(0xFFE0E0E0), fontSize = 15.sp, fontFamily = Mono, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 40.dp))
         Spacer(Modifier.width(6.dp))
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = Label3, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** The 84 dp protection pill: violet when on, dark when paused or off. */
+@Composable
+private fun ProtectionPill(state: Protection, countdown: String?, onClick: () -> Unit) {
+    val on = state == Protection.ON
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .clip(RoundedCornerShape(42.dp))
+            .background(if (on) Accent else Grouped)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = when (state) {
+                    Protection.ON -> "Turn protection off"
+                    Protection.PAUSED -> "Resume protection"
+                    Protection.OFF -> "Turn protection on"
+                },
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(if (on) Color.White else Elevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(if (on) R.drawable.ic_pill_ghost_on else R.drawable.ic_brand_ghost_plain),
+                contentDescription = null,
+                modifier = Modifier.size(34.dp).alpha(if (on) 1f else 0.6f),
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                when (state) {
+                    Protection.ON -> "Protected"
+                    Protection.PAUSED -> "Paused · ${countdown ?: ""}"
+                    Protection.OFF -> "Not protected"
+                },
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                when (state) {
+                    Protection.ON -> "Trackers can't see you · tap to turn off"
+                    Protection.PAUSED -> "Everything is let through · tap to resume"
+                    Protection.OFF -> "Tap to turn protection on"
+                },
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmallPill(text: String, icon: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(64.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(Grouped)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier, color: Color = Color.White) {
+    Column(modifier) {
+        Text(value, color = color, fontSize = 20.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
+        Text(label, color = Label2, fontSize = 12.sp)
     }
 }
 

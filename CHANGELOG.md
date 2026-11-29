@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.5
+
+**New look**
+- Black, grey and white throughout, with violet used only to show that protection is on
+  and red only for danger.
+- Overview: dot-matrix wordmark and numbers, a large protection pill with Pause and Check
+  link next to it, a "Today" card with a ring showing how long protection ran, a light
+  "Saved this month" tile and a Security tile that counts apps worth a look.
+- Text-only tab bar, mono section labels, outlined A–F grades (grey A–C, red D–F),
+  rounder cards, white main buttons.
+- Fonts bundled in the app: Inter and Geist Mono (both SIL Open Font License, see
+  `licenses/`). Dot lettering is drawn by the app, so it needs no font file.
+
+**Fix**
+- Ad servers that are also on the tracker list (Google Ads, DoubleClick) now count as ads.
+  Before, "Ads" could stay at 0 while Google Ads was being blocked.
+
 ## 0.3.4
 
 Built from four real-world export reports (OnePlus, Nothing, Xiaomi, OPPO).

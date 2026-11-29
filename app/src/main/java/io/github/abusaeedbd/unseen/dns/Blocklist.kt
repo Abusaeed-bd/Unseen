@@ -139,6 +139,10 @@ object Blocklist {
         return if (kind == null || kind == TrackerInfo.Kind.ADS || kind == TrackerInfo.Kind.OTHER) Category.AD else Category.TRACKER
     }
 
+    /** A domain from the tracker list that is really an ad server (Google Ads, DoubleClick) counts as an ad. */
+    private fun trackerOrAd(name: String): Category =
+        if (TrackerInfo.kindOf(name) == TrackerInfo.Kind.ADS) Category.AD else Category.TRACKER
+
     /** Reads one downloaded list again after an update. */
     fun reload(context: Context, category: Category) {
         val file = listFile(context, category)
@@ -171,7 +175,7 @@ object Blocklist {
         if (isNeverBlocked(name)) return null
         if (allowed.isNotEmpty() && isAllowed(name)) return null
         if (scamsOn && isScam(name)) return Category.SCAM
-        if (trackers.matches(name)) return Category.TRACKER
+        if (trackers.matches(name)) return trackerOrAd(name)
         if (adsOn && ads.matches(name)) return adOrTracker(name)
         if (gamblingOn && gambling.matches(name)) return Category.GAMBLING
         return null
@@ -181,7 +185,7 @@ object Blocklist {
     fun categoryOf(name: String): Category? = when {
         isNeverBlocked(name) -> null
         isScam(name) -> Category.SCAM
-        trackers.matches(name) -> Category.TRACKER
+        trackers.matches(name) -> trackerOrAd(name)
         ads.matches(name) -> adOrTracker(name)
         gambling.matches(name) -> Category.GAMBLING
         else -> null

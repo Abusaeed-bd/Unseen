@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 /** Shows a short pill message at the top of the screen, like an iOS HUD. */
 val LocalHud = staticCompositionLocalOf<(String) -> Unit> { { } }
 
-private val GroupShape = RoundedCornerShape(16.dp)
+private val GroupShape = RoundedCornerShape(24.dp)
 
 /** An iOS "inset grouped" card. */
 @Composable
@@ -96,18 +96,18 @@ fun IosSectionHeader(text: String, modifier: Modifier = Modifier, trailing: Stri
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text.uppercase(),
             color = Label2,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
+            fontFamily = Mono,
+            letterSpacing = 1.5.sp,
             modifier = Modifier.weight(1f),
         )
-        if (trailing != null) Text(trailing, color = Label3, fontSize = 11.sp)
+        if (trailing != null) Text(trailing.uppercase(), color = Label3, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.sp)
     }
 }
 
@@ -273,29 +273,24 @@ fun IosSearchField(value: String, placeholder: String, onChange: (String) -> Uni
     }
 }
 
-/** Small rounded A–F badge. */
+/** A–F grade in a thin outlined circle (corner is kept for older callers). */
 @Composable
-fun GradeBadge(letter: Char, size: Dp, corner: Dp = size / 4) {
+fun GradeBadge(letter: Char, size: Dp, @Suppress("UNUSED_PARAMETER") corner: Dp = size / 4) {
     val color = gradeColor(letter)
-    val shape = RoundedCornerShape(corner)
     Box(
         Modifier
             .size(size)
-            .clip(shape)
-            .background(color.copy(alpha = 0.15f))
-            .border(1.dp, color.copy(alpha = 0.35f), shape),
+            .border(1.5.dp, color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(letter.toString(), color = color, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.46f).sp)
+        Text(letter.toString(), color = color, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.46f).sp)
     }
 }
 
+/** Calm grey for A–C, red only for D and F. */
 fun gradeColor(letter: Char): Color = when (letter) {
-    'A' -> IosGreen
-    'B' -> IosCyan
-    'C' -> IosYellow
-    'D' -> IosOrange
-    else -> IosRed
+    'A', 'B', 'C' -> SoftWhite
+    else -> Danger
 }
 
 /** A coloured dot + label + count, as on the "blocked today" card. */
@@ -310,9 +305,9 @@ fun CountPill(label: String, count: Int, dot: Color, countColor: Color) {
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(4.dp))
-        Text("%,d".format(count), color = countColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("%,d".format(count), color = countColor, fontSize = 12.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -322,8 +317,8 @@ fun PillButton(
     text: String,
     onClick: () -> Unit,
     background: Color = Grouped,
-    textColor: Color = AccentSoft,
-    bordered: Boolean = true,
+    textColor: Color = Color.White,
+    bordered: Boolean = false,
 ) {
     Box(
         Modifier
@@ -344,18 +339,18 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Accent)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 15.dp),
+            .padding(vertical = 17.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(painterResource(icon), contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
