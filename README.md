@@ -17,7 +17,7 @@ make before they connect):
 
 All other internet traffic goes out directly, as usual.
 
-## Features (v0.3.4)
+## Features (v0.4.0)
 
 **Protection**
 - One-tap protection on/off, plus a Quick Settings tile
@@ -30,6 +30,21 @@ All other internet traffic goes out directly, as usual.
 - Block internet for a single app (for offline games and tools)
 - Phone makers' own data collection (OPPO / OnePlus / Realme HeyTap, Xiaomi) is blocked
 - The phone's own virus scanner and permission manager are never blocked
+
+**Make my phone safe (v0.4)**
+- A safety score out of 100 from 12 checks: protection, scam blocking, risky apps,
+  Always-on, Private DNS, background running, ads, phone-maker tracking, gambling,
+  app lock, list freshness and notifications
+- "Fix everything Unseen can" turns on every in-app protection in one tap; the rest
+  each have a Fix button that opens the right Android screen
+- Short scam-awareness tips for Bangladesh (OTP/PIN, "sent by mistake" money,
+  hacked friends' links, casino bonuses, Accessibility, job and loan-app scams)
+- Bengali option (Overview, safety screen, tips and alerts for now)
+- Phone maker packs: Xiaomi, OPPO/Realme, Vivo, Samsung and Huawei phones download
+  hagezi's native tracker list for their brand (GPL-3.0)
+- Night block: chosen apps get no internet during the night hours you pick
+- Unusual-behaviour alert, at most once a day per app, when an app tries trackers
+  far more than its usual day
 
 **Awareness**
 - Today and last-7-days counts. When an app retries the same blocked server, repeats

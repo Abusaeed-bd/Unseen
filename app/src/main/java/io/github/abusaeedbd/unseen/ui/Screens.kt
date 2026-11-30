@@ -169,6 +169,8 @@ fun UnseenScreen(actions: ScreenActions) {
                         when {
                             page == "security" -> SecurityCheckScreen(onBack = { page = null }, actions = actions)
                             page == "link" -> LinkCheckScreen(onBack = { page = null })
+                            page == "safe" -> SafeScreen(onBack = { page = null }, actions = actions, onOpenPage = { page = it })
+                            page == "aware" -> AwarenessScreen(onBack = { page = "safe" })
                             pkg != null -> AppDetailScreen(pkg, onBack = { detailFor = null }, actions = actions)
                             tab == Tab.Overview -> HomeScreen(
                                 actions = actions,
@@ -397,7 +399,7 @@ private fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state != Protection.OFF) {
                     SmallPill(
-                        text = if (state == Protection.PAUSED) "Resume" else "Pause 10m",
+                        text = if (state == Protection.PAUSED) tr("Resume") else tr("Pause 10m"),
                         icon = if (state == Protection.PAUSED) R.drawable.ic_play else R.drawable.ic_pause,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -408,11 +410,11 @@ private fun HomeScreen(
                         },
                     )
                 }
-                SmallPill(text = "Check link", icon = R.drawable.ic_link, modifier = Modifier.weight(1f), onClick = { onOpenPage("link") })
+                SmallPill(text = tr("Check link"), icon = R.drawable.ic_link, modifier = Modifier.weight(1f), onClick = { onOpenPage("link") })
             }
             if (state != Protection.OFF) {
                 Text(
-                    "Pause is handy for banking apps that won't open while Unseen is on.",
+                    tr("Pause is handy for banking apps that won't open while Unseen is on."),
                     color = Label3,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 8.dp),
@@ -421,10 +423,12 @@ private fun HomeScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SafetyScoreCard(onOpen = { onOpenPage("safe") })
+
             // Today
             val minutes = remember(version) { Stats.protectedMinutesToday() }
             Column {
-                IosSectionHeader("Today")
+                IosSectionHeader(tr("Today"))
                 IosGroup {
                     Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp)) {
                         Row(verticalAlignment = Alignment.Bottom) {
@@ -432,7 +436,7 @@ private fun HomeScreen(
                                 DotText(today.total.toString(), dot = 7.dp)
                                 Spacer(Modifier.height(10.dp))
                                 Text(
-                                    if (minutes > 0) "blocked · ${SetupHelp.duration(minutes.toLong())} protected" else "blocked today",
+                                    if (minutes > 0) tr("blocked · ${SetupHelp.duration(minutes.toLong())} protected", "আটকানো · ${SetupHelp.duration(minutes.toLong())} সুরক্ষিত") else tr("blocked today"),
                                     color = SoftWhite,
                                     fontSize = 14.sp,
                                 )
@@ -443,14 +447,14 @@ private fun HomeScreen(
                         IosHairline(0.dp)
                         Spacer(Modifier.height(14.dp))
                         Row {
-                            MiniStat("%,d".format(today.trackers), "Trackers", Modifier.weight(1f))
-                            MiniStat("%,d".format(today.ads), "Ads", Modifier.weight(1f))
-                            MiniStat("%,d".format(today.scams), "Scam sites", Modifier.weight(1f), if (today.scams > 0) Danger else Fg)
+                            MiniStat("%,d".format(today.trackers), tr("Trackers"), Modifier.weight(1f))
+                            MiniStat("%,d".format(today.ads), tr("Ads"), Modifier.weight(1f))
+                            MiniStat("%,d".format(today.scams), tr("Scam sites"), Modifier.weight(1f), if (today.scams > 0) Danger else Fg)
                         }
                         Spacer(Modifier.height(14.dp))
                         Text("About ${formatBytes(today.dataSavedBytes)} of data saved today", color = Fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once.",
+                            tr("Careful estimate: about 20 KB per blocked ad server, 1 KB per other request. Repeats within a minute count once."),
                             color = Label2,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
@@ -479,16 +483,16 @@ private fun HomeScreen(
                         .clickable(role = Role.Button, onClickLabel = "Set data pack price", onClick = onSetDataPack)
                         .padding(18.dp)
                 ) {
-                    Text("SAVED · MONTH", color = PaperInk.copy(alpha = 0.6f), fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                    Text(tr("SAVED · MONTH", "এই মাসে সাশ্রয়"), color = PaperInk.copy(alpha = 0.6f), fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
                     if (monthTaka != null) {
                         DotText(Savings.format(monthTaka), dot = 4.dp, color = PaperInk)
                         Spacer(Modifier.height(8.dp))
-                        Text("mobile data at your pack's price, about", color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
+                        Text(tr("mobile data at your pack's price, about"), color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
                     } else {
-                        Text("See it in taka", color = PaperInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("See it in taka"), color = PaperInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
-                        Text("Tap to add your data pack price", color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
+                        Text(tr("Tap to add your data pack price"), color = PaperInk.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
                 Column(
@@ -504,15 +508,15 @@ private fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(8.dp).clip(CircleShape).background(if (n != null && n > 0) Danger else SoftWhite))
                         Spacer(Modifier.width(8.dp))
-                        Text("SECURITY", color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                        Text(tr("SECURITY", "নিরাপত্তা"), color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         when {
-                            n == null -> "Security check"
-                            n == 0 -> "Nothing risky found"
-                            n == 1 -> "1 app worth a look"
-                            else -> "$n apps worth a look"
+                            n == null -> tr("Security check")
+                            n == 0 -> tr("Nothing risky found")
+                            n == 1 -> tr("1 app worth a look", "১টা অ্যাপ দেখে নিন")
+                            else -> tr("$n apps worth a look", "${n}টা অ্যাপ দেখে নিন")
                         },
                         color = Fg,
                         fontSize = 17.sp,
@@ -520,7 +524,7 @@ private fun HomeScreen(
                         lineHeight = 22.sp,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text("Open check ›", color = Label2, fontSize = 12.sp)
+                    Text(tr("Open check ›"), color = Label2, fontSize = 12.sp)
                 }
             }
 
@@ -528,20 +532,27 @@ private fun HomeScreen(
             IosGroup {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("LAST 7 DAYS", color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
-                        Text("%,d blocked".format(week.counts.total), color = Fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                        Text("${week.companies} ${if (week.companies == 1) "company" else "companies"} kept out · about ${formatBytes(week.counts.dataSavedBytes)} saved", color = Label2, fontSize = 12.sp)
+                        Text(tr("LAST 7 DAYS", "গত ৭ দিন"), color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+                        Text(tr("%,d blocked".format(week.counts.total), "%,dটা আটকানো".format(week.counts.total)), color = Fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        Text(
+                            tr(
+                                "${week.companies} ${if (week.companies == 1) "company" else "companies"} kept out · about ${formatBytes(week.counts.dataSavedBytes)} saved",
+                                "${week.companies}টা কোম্পানি আটকানো · প্রায় ${formatBytes(week.counts.dataSavedBytes)} সাশ্রয়",
+                            ),
+                            color = Label2,
+                            fontSize = 12.sp,
+                        )
                     }
                     if (week.counts.total > 0) {
                         Spacer(Modifier.width(12.dp))
-                        PillButton("Share", onShare, background = Elevated)
+                        PillButton(tr("Share"), onShare, background = Elevated)
                     }
                 }
             }
 
             // Card 3: most tracker requests today
             Column {
-                IosSectionHeader("Who tried today", trailing = if (perApp.isNotEmpty()) "Grade" else null)
+                IosSectionHeader(tr("Who tried today"), trailing = if (perApp.isNotEmpty()) tr("Grade") else null)
                 IosGroup {
                     val top = perApp.entries.sortedByDescending { it.value }.take(5)
                     if (top.isEmpty()) {
@@ -559,7 +570,7 @@ private fun HomeScreen(
                         if (index < top.lastIndex) IosHairline(64.dp)
                     }
                 }
-                IosFooter("Tap an app to see who it tried to send data to.")
+                IosFooter(tr("Tap an app to see who it tried to send data to."))
             }
         }
     }
@@ -630,9 +641,9 @@ private fun ProtectionPill(state: Protection, countdown: String?, onClick: () ->
         Column(Modifier.weight(1f)) {
             Text(
                 when (state) {
-                    Protection.ON -> "Protected"
-                    Protection.PAUSED -> "Paused · ${countdown ?: ""}"
-                    Protection.OFF -> "Not protected"
+                    Protection.ON -> tr("Protected")
+                    Protection.PAUSED -> tr("Paused · ${countdown ?: ""}", "বিরতি · ${countdown ?: ""}")
+                    Protection.OFF -> tr("Not protected")
                 },
                 color = if (on) Color.White else Fg,
                 fontSize = 20.sp,
@@ -640,9 +651,9 @@ private fun ProtectionPill(state: Protection, countdown: String?, onClick: () ->
             )
             Text(
                 when (state) {
-                    Protection.ON -> "Tap to turn off"
-                    Protection.PAUSED -> "Tap to resume now"
-                    Protection.OFF -> "Tap to turn protection on"
+                    Protection.ON -> tr("Tap to turn off")
+                    Protection.PAUSED -> tr("Tap to resume now")
+                    Protection.OFF -> tr("Tap to turn protection on")
                 },
                 color = (if (on) Color.White else Fg).copy(alpha = 0.65f),
                 fontSize = 13.sp,
@@ -909,6 +920,7 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
     var paused by remember { mutableStateOf(packageName in Prefs.pausedApps(context)) }
     var allowed by remember { mutableStateOf(Prefs.allowedDomains(context)) }
     var internetBlocked by remember { mutableStateOf(packageName in Prefs.blockedApps(context)) }
+    var nightBlocked by remember { mutableStateOf(packageName in Prefs.nightApps(context)) }
     var showHow by remember { mutableStateOf(false) }
     var confirmAllow by remember { mutableStateOf<String?>(null) }
     var undoDomain by remember { mutableStateOf<String?>(null) }
@@ -1051,6 +1063,22 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                         actions.appSettingsChanged()
                         EventLog.add(context, if (block) "Internet blocked for $label" else "Internet allowed for $label")
                         hud(if (block) "Internet blocked for $label" else "Internet allowed for $label")
+                    }
+                    IosHairline()
+                    IosSwitchRow(
+                        title = "Block at night",
+                        subtitle = if (Prefs.nightOn(context))
+                            "No internet ${clock(Prefs.nightStart(context))}–${clock(Prefs.nightEnd(context))}. Change the hours in Settings → Night block."
+                        else "Turn on Night block in Settings for this to work.",
+                        checked = nightBlocked,
+                    ) { block ->
+                        Prefs.setNightBlocked(context, packageName, block)
+                        nightBlocked = block
+                        if (block && !Prefs.nightOn(context)) {
+                            Prefs.setNight(context, true, Prefs.nightStart(context), Prefs.nightEnd(context))
+                        }
+                        actions.appSettingsChanged()
+                        hud(if (block) "$label blocked at night" else "$label allowed at night")
                     }
                 }
                 if (internetBlocked) {
@@ -1245,6 +1273,11 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
     var blockAds by remember { mutableStateOf(Prefs.blockAds(context)) }
     var blockScams by remember { mutableStateOf(Prefs.blockScams(context)) }
     var blockGambling by remember { mutableStateOf(Prefs.blockGambling(context)) }
+    var blockMaker by remember { mutableStateOf(Prefs.blockMakerTracking(context)) }
+    var nightOn by remember { mutableStateOf(Prefs.nightOn(context)) }
+    var nightStart by remember { mutableStateOf(Prefs.nightStart(context)) }
+    var nightEnd by remember { mutableStateOf(Prefs.nightEnd(context)) }
+    var alertsOn by remember { mutableStateOf(Prefs.alertsOn(context)) }
     var lockOn by remember { mutableStateOf(Prefs.lockEnabled(context)) }
     var allowed by remember { mutableStateOf(Prefs.allowedDomains(context).sorted()) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
@@ -1272,7 +1305,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // Appearance
         Column {
-            IosSectionHeader("Appearance")
+            IosSectionHeader(tr("Appearance"))
             val labels = mapOf("dark" to "Dark", "light" to "Light", "system" to "Same as phone")
             IosSegmented(
                 options = labels.values.toList(),
@@ -1284,9 +1317,20 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             )
         }
 
+        // Language
+        Column {
+            IosSectionHeader(tr("Language"))
+            IosSegmented(
+                options = listOf("English", "বাংলা"),
+                selected = if (Lang.bn) "বাংলা" else "English",
+                onSelect = { label -> Lang.set(context, label == "বাংলা") },
+            )
+            IosFooter(tr("Bengali covers Overview, Make my phone safe, the safety tips and alerts for now. More screens will follow.", "আপাতত Overview, \"ফোন নিরাপদ করুন\", নিরাপত্তার পরামর্শ আর সতর্কবার্তা বাংলায়। বাকি স্ক্রিন পরে আসবে।"))
+        }
+
         // What to block
         Column {
-            IosSectionHeader("What to block")
+            IosSectionHeader(tr("What to block"))
             IosGroup {
                 IosSwitchRow("Trackers", "Always on. ${Blocklist.sizeOf(Category.TRACKER)} tracker services inside apps.", checked = true, enabled = false) { }
                 IosHairline()
@@ -1302,6 +1346,21 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 IosHairline()
                 IosSwitchRow("Gambling & betting sites", listInfo(Blocklist.sizeOf(Category.GAMBLING), "gambling sites"), blockGambling) { on ->
                     toggle(on, "Gambling blocking") { Prefs.setBlockGambling(context, it); blockGambling = it }
+                }
+                if (ListUpdater.makerListName() != null) {
+                    IosHairline()
+                    IosSwitchRow(
+                        "${SetupHelp.brand().title} tracking",
+                        if (Blocklist.makerSize > 0) "${"%,d".format(Blocklist.makerSize)} addresses your phone's own apps use to send usage data to the maker."
+                        else "Your phone's own apps send usage data to the maker. The list downloads with the others.",
+                        blockMaker,
+                    ) { on ->
+                        toggle(on, "Phone maker blocking") {
+                            Prefs.setBlockMakerTracking(context, it)
+                            blockMaker = it
+                            if (it && Blocklist.makerSize == 0) ListUpdater.updateSoon(context)
+                        }
+                    }
                 }
             }
             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1341,7 +1400,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // Security
         Column {
-            IosSectionHeader("Security")
+            IosSectionHeader(tr("Security"))
             IosGroup {
                 IosSwitchRow(
                     "App lock",
@@ -1404,8 +1463,18 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // Safety tools
         Column {
-            IosSectionHeader("Safety tools")
+            IosSectionHeader(tr("Safety tools"))
             IosGroup {
+                IosRow(onClick = { onOpenPage("safe") }, trailing = { Chevron() }) {
+                    Text(tr("Make my phone safe"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Your safety score and one-tap fixes", "আপনার নিরাপত্তা স্কোর আর এক চাপে সমাধান"), color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
+                IosRow(onClick = { onOpenPage("aware") }, trailing = { Chevron() }) {
+                    Text(tr("Stay safe"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Short tips on common scams in Bangladesh", "বাংলাদেশের সাধারণ প্রতারণা নিয়ে ছোট পরামর্শ"), color = Label2, fontSize = 12.sp)
+                }
+                IosHairline()
                 IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
                     Text("Security check", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text("Apps that can read your screen, notifications or typing", color = Label2, fontSize = 12.sp)
@@ -1433,9 +1502,70 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             }
         }
 
+        // Night block
+        Column {
+            IosSectionHeader(tr("Night block"))
+            IosGroup {
+                IosSwitchRow(
+                    tr("Block chosen apps at night", "রাতে বাছাই করা অ্যাপ বন্ধ"),
+                    tr(
+                        "${clock(nightStart)} to ${clock(nightEnd)}: the apps you pick get no internet. ${Prefs.nightApps(context).size} chosen.",
+                        "${clock(nightStart)} থেকে ${clock(nightEnd)}: বাছাই করা অ্যাপে ইন্টারনেট থাকবে না। ${Prefs.nightApps(context).size}টা বাছাই করা।",
+                    ),
+                    nightOn,
+                ) { on ->
+                    Prefs.setNight(context, on, nightStart, nightEnd)
+                    nightOn = on
+                    actions.appSettingsChanged()
+                    EventLog.add(context, if (on) "Night block turned on" else "Night block turned off")
+                }
+            }
+            if (nightOn) {
+                Spacer(Modifier.height(10.dp))
+                val presets = listOf(0 to 6 * 60, 23 * 60 to 7 * 60, 22 * 60 to 6 * 60)
+                val labels = presets.map { "${clock(it.first)}–${clock(it.second)}" }
+                IosSegmented(
+                    options = labels,
+                    selected = labels.getOrElse(presets.indexOf(nightStart to nightEnd)) { labels[0] },
+                    onSelect = { label ->
+                        val (start, end) = presets[labels.indexOf(label)]
+                        nightStart = start
+                        nightEnd = end
+                        Prefs.setNight(context, true, start, end)
+                        actions.appSettingsChanged()
+                    },
+                )
+            }
+            IosFooter(
+                tr(
+                    "Pick apps in each app's page: Apps → an app → Block at night. Good for games and social apps that keep you up.",
+                    "অ্যাপ বাছাই করবেন প্রতিটা অ্যাপের পাতায়: Apps → একটা অ্যাপ → Block at night। গেম আর সোশ্যাল অ্যাপের জন্য কাজের।",
+                )
+            )
+        }
+
+        // Alerts
+        Column {
+            IosSectionHeader(tr("Alerts"))
+            IosGroup {
+                IosSwitchRow(
+                    tr("Unusual app behaviour", "অস্বাভাবিক অ্যাপ আচরণ"),
+                    tr(
+                        "Tells you once a day when an app suddenly tries to reach trackers far more than usual.",
+                        "কোনো অ্যাপ হঠাৎ স্বাভাবিকের চেয়ে অনেক বেশি ট্র্যাকারে যেতে চাইলে দিনে একবার জানাবে।",
+                    ),
+                    alertsOn,
+                ) { on ->
+                    Prefs.setAlertsOn(context, on)
+                    alertsOn = on
+                    actions.appSettingsChanged()
+                }
+            }
+        }
+
         // Allowed sites
         Column {
-            IosSectionHeader("Allowed sites")
+            IosSectionHeader(tr("Allowed sites"))
             IosGroup {
                 if (allowed.isEmpty()) {
                     Text("No custom allowed sites.", color = Label2, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
@@ -1467,7 +1597,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // Activity
         Column {
-            IosSectionHeader("Activity")
+            IosSectionHeader(tr("Activity"))
             IosGroup {
                 val shown = events.take(10)
                 if (shown.isEmpty()) {
@@ -1495,7 +1625,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // Your data
         Column {
-            IosSectionHeader("Your data")
+            IosSectionHeader(tr("Your data"))
             IosGroup {
                 IosRow(
                     onClick = {
@@ -1521,7 +1651,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
 
         // About
         Column {
-            IosSectionHeader("About")
+            IosSectionHeader(tr("About"))
             IosGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1533,7 +1663,8 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     )
                     Text(
                         "Lists: ads and gambling from StevenBlack/hosts (MIT). Phishing and malware sites from " +
-                            "malware-filter by curben (CC BY-SA 4.0), built from OpenPhish, PhishTank and URLhaus data.",
+                            "malware-filter by curben (CC BY-SA 4.0), built from OpenPhish, PhishTank and URLhaus data. " +
+                            "Phone maker tracking from hagezi's native tracker lists (GPL-3.0).",
                         color = Label2,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -1832,6 +1963,15 @@ private fun dayAndClock(millis: Long): String {
         else -> DateTimeFormatter.ofPattern("d MMM").format(time)
     }
     return "$day ${DateTimeFormatter.ofPattern("h:mm a").format(time)}"
+}
+
+/** "12 AM", "6 AM", "11 PM" from minutes after midnight. */
+internal fun clock(minutes: Int): String {
+    val h = (minutes / 60) % 24
+    val m = minutes % 60
+    val hour12 = if (h % 12 == 0) 12 else h % 12
+    val ampm = if (h < 12) "AM" else "PM"
+    return if (m == 0) "$hour12 $ampm" else "$hour12:${"%02d".format(m)} $ampm"
 }
 
 private fun minutesSinceMidnight(): Int {

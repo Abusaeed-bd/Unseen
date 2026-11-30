@@ -78,10 +78,13 @@ class UnseenVpnService : VpnService() {
         private const val NOTIFICATION_TURNED_OFF = 2
         private const val NOTIFICATION_SCAM = 3
         private const val NOTIFICATION_STOPPED_BY_PHONE = 4
+        private const val NOTIFICATION_UNUSUAL_BASE = 1000
 
         /** A gap longer than this between "still running" marks means the phone stopped Unseen. */
         private const val STOPPED_GAP_MS = 3 * 60_000L
         private const val HEARTBEAT_MS = 60_000L
+        /** Longest gap between ticks still counted as protected (beyond this, something else happened). */
+        private const val MAX_GAP_MS = 12 * 60 * 60_000L
 
         private const val TUN_ADDRESS = "10.111.222.2"
         private const val DNS_ADDRESS = "10.111.222.1"
@@ -138,11 +141,42 @@ class UnseenVpnService : VpnService() {
     /** Apps whose internet is cut off (read again whenever protection restarts). */
     @Volatile private var blockedApps: Set<String> = emptySet()
 
-    /** Marks "still running" every minute and counts protected minutes. */
+    /** Night block: these apps get no internet between [nightStart] and [nightEnd]. */
+    @Volatile private var nightApps: Set<String> = emptySet()
+    @Volatile private var nightStart = 0
+    @Volatile private var nightEnd = 6 * 60
+    @Volatile private var alertsOn = true
+
+    private fun isNight(): Boolean {
+        val now = java.time.LocalTime.now()
+        val m = now.hour * 60 + now.minute
+        return if (nightStart <= nightEnd) m in nightStart until nightEnd else m >= nightStart || m < nightEnd
+    }
+
+    /**
+     * Marks "still running" about every minute and counts protected minutes.
+     *
+     * While the screen is off Android delays these ticks (Doze), sometimes by hours, but the
+     * filter keeps working the whole time. So each tick counts the real time since the last
+     * one instead of a fixed minute.
+     */
+    @Volatile private var lastBeatAt = 0L
+    private var carriedMs = 0L
+
     private val heartbeat = object : Runnable {
         override fun run() {
-            Prefs.setLastAlive(this@UnseenVpnService, System.currentTimeMillis())
-            if (_state.value == Protection.ON) Stats.addProtectedMinute()
+            val now = System.currentTimeMillis()
+            Prefs.setLastAlive(this@UnseenVpnService, now)
+            val since = if (lastBeatAt == 0L) HEARTBEAT_MS else (now - lastBeatAt).coerceIn(0L, MAX_GAP_MS)
+            lastBeatAt = now
+            if (_state.value == Protection.ON) {
+                carriedMs += since
+                val minutes = (carriedMs / 60_000L).toInt()
+                carriedMs -= minutes * 60_000L
+                Stats.addProtectedMinutes(minutes)
+            } else {
+                carriedMs = 0L
+            }
             handler.postDelayed(this, HEARTBEAT_MS)
         }
     }
@@ -272,6 +306,10 @@ class UnseenVpnService : VpnService() {
             .setMtu(1500)
 
         blockedApps = Prefs.blockedApps(this)
+        nightApps = if (Prefs.nightOn(this)) Prefs.nightApps(this) else emptySet()
+        nightStart = Prefs.nightStart(this)
+        nightEnd = Prefs.nightEnd(this)
+        alertsOn = Prefs.alertsOn(this)
 
         // Our own traffic (list downloads, upstream DNS) must not loop back into the VPN.
         val skip = Prefs.pausedApps(this) + packageName
@@ -412,6 +450,44 @@ class UnseenVpnService : VpnService() {
         EventLog.add(this, "Blocked dangerous site $domain", warning = true)
     }
 
+    /** Tells the user once a day when an app suddenly tries far more than it usually does. */
+    private fun checkUnusual(app: String) {
+        if (!AppNames.isInstalled(this, AppNames.realPackage(app))) return
+        val count = Stats.unusualCount(app) ?: return
+        if (!Prefs.markAlerted(this, app)) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        alertChannel(nm)
+        val name = AppNames.label(this, app)
+        val bn = Prefs.language(this) == "bn"
+        val title = if (bn) "$name অস্বাভাবিক বেশি চেষ্টা করছে" else "$name is unusually busy"
+        val text = if (bn) {
+            "আজ $name ${count} বার ট্র্যাকারে তথ্য পাঠানোর চেষ্টা করেছে, যা স্বাভাবিকের চেয়ে অনেক বেশি। " +
+                "সব আটকানো হয়েছে। অ্যাপটা আপনি নিজে ইনস্টল না করে থাকলে বা চেনা না লাগলে আনইনস্টল করার কথা ভাবুন।"
+        } else {
+            "$name tried to reach trackers $count times today, far more than usual. Unseen blocked them all. " +
+                "If you don't recognise this app or don't use it, consider uninstalling it."
+        }
+        val open = PendingIntent.getActivity(
+            this, 5,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = Notification.Builder(this, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_unseen)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_UNUSUAL_BASE + (app.hashCode() and 0xFFF), n)
+        } catch (e: SecurityException) {
+            // Notifications not allowed.
+        }
+        EventLog.add(this, "$name tried $count times today, far more than usual", warning = true)
+    }
+
     private fun readLoop(pfd: ParcelFileDescriptor) {
         val input = FileInputStream(pfd.fileDescriptor)
         val output = FileOutputStream(pfd.fileDescriptor)
@@ -455,13 +531,15 @@ class UnseenVpnService : VpnService() {
                         val app = appKey(uid, question.name)
                         val counted = Stats.recordBlocked(app, question.name, category, isOnMobile())
                         if (counted && category == Category.SCAM) alertScam(question.name, app)
+                        if (counted && alertsOn) checkUnusual(app)
                     } catch (e: Exception) {
                         android.util.Log.w("Unseen", "Could not count a blocked request", e)
                     }
                 }
                 return
             }
-            val cutOff = blockedApps
+            val night = nightApps
+            val cutOff = if (night.isNotEmpty() && isNight()) blockedApps + night else blockedApps
             if (cutOff.isNotEmpty()) {
                 val uid = ownerUid(packet)
                 if (uid >= 0 && AppNames.packageFor(this, uid) in cutOff) {
@@ -572,6 +650,8 @@ class UnseenVpnService : VpnService() {
     private fun startHeartbeat() {
         handler.removeCallbacks(heartbeat)
         Prefs.setLastAlive(this, System.currentTimeMillis())
+        lastBeatAt = System.currentTimeMillis()
+        carriedMs = 0L
         handler.postDelayed(heartbeat, HEARTBEAT_MS)
     }
 

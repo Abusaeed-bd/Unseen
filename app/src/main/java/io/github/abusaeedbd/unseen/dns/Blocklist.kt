@@ -73,6 +73,9 @@ object Blocklist {
     @Volatile private var ads = empty
     @Volatile private var scams = empty
     @Volatile private var gambling = empty
+    /** The phone maker's own trackers (downloaded for this phone's brand only). */
+    @Volatile private var maker = empty
+    @Volatile private var makerOn = true
     @Volatile private var allowed: Set<String> = emptySet()
 
     /** Unseen's own scam list, shipped in the app: sites seen in scams in Bangladesh. */
@@ -103,6 +106,25 @@ object Blocklist {
     fun listFile(context: Context, category: Category): File =
         File(File(context.filesDir, "lists"), "${category.name.lowercase()}.txt")
 
+    fun makerFile(context: Context): File = File(File(context.filesDir, "lists"), "maker.txt")
+
+    val makerSize: Int get() = maker.size
+
+    /** True if [name] is on this phone maker's tracking list. */
+    fun isMakerTracker(name: String): Boolean = maker.matches(name)
+
+    fun reloadMaker(context: Context) {
+        val file = makerFile(context)
+        maker = if (file.exists()) {
+            try {
+                file.bufferedReader().useLines { DomainMatcher.parse(it) }
+            } catch (e: Exception) {
+                Log.e("Unseen", "Could not read maker.txt", e)
+                empty
+            }
+        } else empty
+    }
+
     /** Loads everything. Can take a second with the big lists: call it off the main thread. */
     fun load(context: Context) {
         trackers = try {
@@ -117,6 +139,7 @@ object Blocklist {
             empty
         }
         for (category in listOf(Category.AD, Category.SCAM, Category.GAMBLING)) reload(context, category)
+        reloadMaker(context)
         applySettings(context)
         loadedLatch.countDown()
     }
@@ -167,6 +190,7 @@ object Blocklist {
         adsOn = Prefs.blockAds(context)
         scamsOn = Prefs.blockScams(context)
         gamblingOn = Prefs.blockGambling(context)
+        makerOn = Prefs.blockMakerTracking(context)
         allowed = Prefs.allowedDomains(context)
     }
 
@@ -176,6 +200,7 @@ object Blocklist {
         if (allowed.isNotEmpty() && isAllowed(name)) return null
         if (scamsOn && isScam(name)) return Category.SCAM
         if (trackers.matches(name)) return trackerOrAd(name)
+        if (makerOn && maker.matches(name)) return trackerOrAd(name)
         if (adsOn && ads.matches(name)) return adOrTracker(name)
         if (gamblingOn && gambling.matches(name)) return Category.GAMBLING
         return null
@@ -186,6 +211,7 @@ object Blocklist {
         isNeverBlocked(name) -> null
         isScam(name) -> Category.SCAM
         trackers.matches(name) -> trackerOrAd(name)
+        maker.matches(name) -> trackerOrAd(name)
         ads.matches(name) -> adOrTracker(name)
         gambling.matches(name) -> Category.GAMBLING
         else -> null

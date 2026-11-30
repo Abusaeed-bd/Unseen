@@ -41,8 +41,15 @@ object AppNames {
     /** Linux uids are userId * 100000 + appId. */
     private const val PER_USER_RANGE = 100_000
 
+    /**
+     * Several Google packages share one uid (Play services, Services Framework and others).
+     * Android lists them in no useful order, so name the one people know.
+     */
+    private val PREFERRED_IN_SHARED_UID = listOf("com.google.android.gms")
+
     private fun packagesFor(context: Context, uid: Int): String? = try {
-        context.packageManager.getPackagesForUid(uid)?.firstOrNull()
+        val all = context.packageManager.getPackagesForUid(uid)
+        all?.firstOrNull { it in PREFERRED_IN_SHARED_UID } ?: all?.firstOrNull()
     } catch (e: SecurityException) {
         null
     } catch (e: RuntimeException) {

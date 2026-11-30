@@ -71,6 +71,18 @@ object ExportReport {
             put("allowedDomains", JSONArray(Prefs.allowedDomains(context).sorted()))
             put("internetBlockedApps", JSONArray(Prefs.blockedApps(context).sorted().map { appJson(context, it) }))
             put("dataPackSet", Prefs.packPriceTaka(context) > 0 && Prefs.packGb(context) > 0)
+            put("language", Prefs.language(context))
+            put("theme", Prefs.themeMode(context))
+            put("blockMakerTracking", Prefs.blockMakerTracking(context))
+            put("makerList", ListUpdater.makerListName() ?: JSONObject.NULL)
+            put("makerListSize", io.github.abusaeedbd.unseen.dns.Blocklist.makerSize)
+            put("nightBlock", JSONObject().apply {
+                put("on", Prefs.nightOn(context))
+                put("startMinute", Prefs.nightStart(context))
+                put("endMinute", Prefs.nightEnd(context))
+                put("apps", JSONArray(Prefs.nightApps(context).sorted().map { appJson(context, it) }))
+            })
+            put("unusualAlerts", Prefs.alertsOn(context))
         })
         report.put("keepRunning", JSONObject().apply {
             put("brand", SetupHelp.brand().name)

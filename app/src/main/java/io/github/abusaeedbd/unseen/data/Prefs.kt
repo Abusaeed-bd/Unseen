@@ -21,6 +21,14 @@ object Prefs {
     private const val KEY_PACK_PRICE = "data_pack_price_taka"
     private const val KEY_PACK_GB = "data_pack_gb"
     private const val KEY_THEME = "theme_mode"
+    private const val KEY_LANGUAGE = "language"
+    private const val KEY_MAKER = "block_maker_tracking"
+    private const val KEY_NIGHT_ON = "night_on"
+    private const val KEY_NIGHT_START = "night_start_min"
+    private const val KEY_NIGHT_END = "night_end_min"
+    private const val KEY_NIGHT_APPS = "night_blocked_apps"
+    private const val KEY_ALERTS = "unusual_alerts"
+    private const val KEY_ALERTED = "alerted_app_days"
     private const val KEY_KEEP_RUNNING_DONE = "keep_running_done_at"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -93,6 +101,48 @@ object Prefs {
         val now = blockedApps(context).toMutableSet()
         if (blocked) now.add(packageName) else now.remove(packageName)
         prefs(context).edit().putStringSet(KEY_BLOCKED_APPS, now).apply()
+    }
+
+    /** "en" or "bn". */
+    fun language(context: Context): String = prefs(context).getString(KEY_LANGUAGE, "en") ?: "en"
+    fun setLanguage(context: Context, lang: String) = prefs(context).edit().putString(KEY_LANGUAGE, lang).apply()
+
+    /** Blocks the phone maker's own tracking (Xiaomi, OPPO/Realme, Vivo, Samsung, Huawei). */
+    fun blockMakerTracking(context: Context): Boolean = prefs(context).getBoolean(KEY_MAKER, true)
+    fun setBlockMakerTracking(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_MAKER, on).apply()
+
+    /** Night block: chosen apps get no internet between start and end (minutes after midnight). */
+    fun nightOn(context: Context): Boolean = prefs(context).getBoolean(KEY_NIGHT_ON, false)
+    fun nightStart(context: Context): Int = prefs(context).getInt(KEY_NIGHT_START, 0)
+    fun nightEnd(context: Context): Int = prefs(context).getInt(KEY_NIGHT_END, 6 * 60)
+    fun setNight(context: Context, on: Boolean, start: Int, end: Int) {
+        prefs(context).edit().putBoolean(KEY_NIGHT_ON, on).putInt(KEY_NIGHT_START, start).putInt(KEY_NIGHT_END, end).apply()
+    }
+
+    fun nightApps(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_NIGHT_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setNightBlocked(context: Context, packageName: String, blocked: Boolean) {
+        val now = nightApps(context).toMutableSet()
+        if (blocked) now.add(packageName) else now.remove(packageName)
+        prefs(context).edit().putStringSet(KEY_NIGHT_APPS, now).apply()
+    }
+
+    /** Notifications when an app suddenly tries far more than usual. */
+    fun alertsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_ALERTS, true)
+    fun setAlertsOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_ALERTS, on).apply()
+
+    /** Remembers "package|date" so each app is mentioned at most once a day. */
+    fun markAlerted(context: Context, key: String): Boolean {
+        val today = java.time.LocalDate.now().toString()
+        val now = (prefs(context).getStringSet(KEY_ALERTED, emptySet()) ?: emptySet())
+            .filter { it.endsWith("|$today") }
+            .toMutableSet()
+        val entry = "$key|$today"
+        if (entry in now) return false
+        now.add(entry)
+        prefs(context).edit().putStringSet(KEY_ALERTED, now).apply()
+        return true
     }
 
     /** Last time the protection service was seen running (updated every minute). */

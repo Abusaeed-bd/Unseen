@@ -195,7 +195,10 @@ object TrackerInfo {
             Category.AD ->
                 if (known !== UNKNOWN) known
                 else Tracker("Ad or tracking server", "On public ad-blocking lists: shows ads or collects data about you", Kind.OTHER)
-            else -> known
+            else ->
+                if (known === UNKNOWN && io.github.abusaeedbd.unseen.dns.Blocklist.isMakerTracker(domain)) {
+                    Tracker("Phone maker", "Your phone's maker collects usage data through its own apps", Kind.MAKER)
+                } else known
         }
     }
 

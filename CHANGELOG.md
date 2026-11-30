@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0 (draft)
+
+**Make my phone safe**
+- New screen with a safety score out of 100 and a checklist of 12 checks. "Fix everything
+  Unseen can" turns on scam, ad, gambling and phone-maker blocking and starts protection;
+  every other item has a Fix button that opens the right place.
+- The score is on Overview; the screen is also in Settings → Safety tools.
+- "Stay safe": 8 short tips on common scams in Bangladesh.
+
+**Bengali**
+- Settings → Language: English or বাংলা. Covers Overview, the safety screen, the tips and
+  alerts for now.
+
+**Phone maker packs**
+- Xiaomi, OPPO/Realme/OnePlus, Vivo, Samsung and Huawei phones download the matching
+  "native tracker" list from hagezi/dns-blocklists (GPL-3.0) with the other lists, and
+  block the maker's own usage tracking. On by default, switch in Settings → What to block.
+
+**Night block**
+- Settings → Night block: pick hours (12–6 AM, 11 PM–7 AM or 10 PM–6 AM), then choose apps
+  on each app's page ("Block at night"). Those apps get no internet during the night.
+
+**Unusual-behaviour alerts**
+- A notification, at most once a day per app, when an app tries trackers at least 40 times
+  and four times its average day (80 times for an app with no history).
+
+**Fixes from the 30 Nov report**
+- "Protected" time was counted too low (362 minutes by 3:51 PM, though protection ran all
+  day). While the screen is off Android delays Unseen's once-a-minute tick, so minutes were
+  lost. Each tick now counts the real time since the last one. A stretch across midnight is
+  split between the two days.
+- Requests from Google Play services were credited to "Google Services Framework". Both
+  share one Android identity; Unseen now names Play services.
+
 ## 0.3.6 (draft)
 
 **Fix**

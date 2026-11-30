@@ -124,7 +124,10 @@ private fun Context.findActivity(): Activity? {
 @Composable
 fun UnseenTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    androidx.compose.runtime.remember { Appearance.load(context) }
+    androidx.compose.runtime.remember {
+        Appearance.load(context)
+        Lang.load(context)
+    }
     val system = isSystemInDarkTheme()
     val dark = when (Appearance.mode) {
         "light" -> false

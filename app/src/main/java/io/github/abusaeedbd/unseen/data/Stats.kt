@@ -71,6 +71,7 @@ object Stats {
     private const val KEEP_APP_DAYS = 7L
 
     /** Repeats of the same app + server within this time count once. */
+    const val UNUSUAL_MIN = 40
     const val REPEAT_WINDOW_MS = 60_000L
 
     /** Per-day numbers that are not shown as "blocked" but help explain the day. */
@@ -175,12 +176,44 @@ object Stats {
         return true
     }
 
+    /**
+     * Today's count for [appKey] when it is far above that app's usual day: at least
+     * [UNUSUAL_MIN] blocked tries and four times its average over the last week. An app with
+     * no history needs twice the minimum. Returns null when nothing is unusual.
+     */
+    @Synchronized
+    fun unusualCount(appKey: String): Int? {
+        val today = LocalDate.now()
+        val count = apps[today.toString()]?.get(appKey) ?: return null
+        if (count < UNUSUAL_MIN) return null
+        val past = (1..7).mapNotNull { apps[today.minusDays(it.toLong()).toString()]?.get(appKey) }
+        if (past.isEmpty()) return if (count >= UNUSUAL_MIN * 2) count else null
+        val average = past.sum().toDouble() / 7.0
+        return if (count >= average * 4) count else null
+    }
+
     /** Called once a minute while protection is running. */
     @Synchronized
-    fun addProtectedMinute() {
-        val day = todayKey()
-        val extra = extras[day] ?: Extra()
-        extras[day] = extra.copy(protectedMinutes = extra.protectedMinutes + 1)
+    fun addProtectedMinute() = addProtectedMinutes(1)
+
+    /**
+     * Adds [minutes] of protection that just ended now. Minutes from before midnight go to
+     * yesterday, so a night-long stretch isn't all credited to today.
+     */
+    @Synchronized
+    fun addProtectedMinutes(minutes: Int) {
+        if (minutes <= 0) return
+        val now = java.time.LocalTime.now()
+        val sinceMidnight = now.hour * 60 + now.minute
+        val forToday = minutes.coerceAtMost(sinceMidnight.coerceAtLeast(1))
+        val forYesterday = (minutes - forToday).coerceAtMost(24 * 60)
+        fun add(day: String, n: Int) {
+            if (n <= 0) return
+            val extra = extras[day] ?: Extra()
+            extras[day] = extra.copy(protectedMinutes = (extra.protectedMinutes + n).coerceAtMost(24 * 60))
+        }
+        add(todayKey(), forToday)
+        add(LocalDate.now().minusDays(1).toString(), forYesterday)
         scheduleSave()
     }
 

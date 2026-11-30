@@ -116,3 +116,33 @@ class SavingsAndSetupTest {
         assertEquals("1 day", SetupHelp.duration(24 * 60))
     }
 }
+
+class SafetyScoreTest {
+    private fun inputs(all: Boolean) = SafetyScore.Inputs(
+        protectionOn = all, alwaysOn = all, batteryFree = all, scams = all, ads = all, gambling = all,
+        makerListExists = true, maker = all, appLock = all, privateDnsStrict = !all, riskyApps = if (all) 0 else 2,
+        listsAgeDays = if (all) 0 else null, notifications = all,
+    )
+
+    @org.junit.Test
+    fun allGoodIsHundred() {
+        org.junit.Assert.assertEquals(100, SafetyScore.score(SafetyScore.checks(inputs(true))))
+    }
+
+    @org.junit.Test
+    fun nothingIsZero() {
+        org.junit.Assert.assertEquals(0, SafetyScore.score(SafetyScore.checks(inputs(false))))
+    }
+
+    @org.junit.Test
+    fun makerCheckLeftOutWhenNoList() {
+        val checks = SafetyScore.checks(inputs(true).copy(makerListExists = false, maker = false))
+        org.junit.Assert.assertTrue(checks.none { it.id == "maker" })
+        org.junit.Assert.assertEquals(100, SafetyScore.score(checks))
+    }
+
+    @org.junit.Test
+    fun protectionOffAloneCosts20() {
+        org.junit.Assert.assertEquals(80, SafetyScore.score(SafetyScore.checks(inputs(true).copy(protectionOn = false))))
+    }
+}

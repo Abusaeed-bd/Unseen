@@ -61,6 +61,22 @@ object ListUpdater {
         ),
     )
 
+    /**
+     * The phone maker's own tracking, by brand: hagezi's "native tracker" lists (GPL-3.0),
+     * downloaded as data. Phones with no list (Nothing, Tecno/Infinix, others) get none.
+     */
+    private const val HAGEZI = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/"
+    private const val HAGEZI_RAW = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/"
+
+    fun makerListName(brand: SetupHelp.Brand = SetupHelp.brand()): String? = when (brand) {
+        SetupHelp.Brand.XIAOMI -> "native.xiaomi-onlydomains.txt"
+        SetupHelp.Brand.OPPO -> "native.oppo-realme-onlydomains.txt"
+        SetupHelp.Brand.VIVO -> "native.vivo-onlydomains.txt"
+        SetupHelp.Brand.SAMSUNG -> "native.samsung-onlydomains.txt"
+        SetupHelp.Brand.HUAWEI -> "native.huawei-onlydomains.txt"
+        else -> null
+    }
+
     private val _updating = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = _updating.asStateFlow()
 
@@ -81,6 +97,7 @@ object ListUpdater {
             PeriodicWorkRequestBuilder<UpdateWorker>(1, TimeUnit.DAYS).setConstraints(online).build(),
         )
         if (!Blocklist.listFile(context, Category.AD).exists()) updateSoon(context)
+        else if (makerListName() != null && !Blocklist.makerFile(context).exists()) updateSoon(context)
     }
 
     fun updateSoon(context: Context) {
@@ -107,6 +124,19 @@ object ListUpdater {
                 if (tmp.renameTo(file)) {
                     Blocklist.reload(context, category)
                     any = true
+                }
+            }
+            makerListName()?.let { name ->
+                val text = downloadFirst(listOf(HAGEZI + name, HAGEZI_RAW + name))
+                if (text != null) {
+                    val file = Blocklist.makerFile(context)
+                    file.parentFile?.mkdirs()
+                    val tmp = File(file.parentFile, file.name + ".tmp")
+                    tmp.writeText(text)
+                    if (tmp.renameTo(file)) {
+                        Blocklist.reloadMaker(context)
+                        any = true
+                    }
                 }
             }
             if (any) {

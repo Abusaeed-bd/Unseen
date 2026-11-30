@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.abusaeedbd.unseen"
         minSdk = 29 // Android 10: needed to see which app made each request
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.3.6"
+        versionCode = 12
+        versionName = "0.4.0"
     }
 
     // Release signing comes from environment variables (GitHub Secrets on the release
