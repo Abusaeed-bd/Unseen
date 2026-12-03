@@ -24,6 +24,10 @@ object Prefs {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_MAKER = "block_maker_tracking"
     private const val KEY_DOH = "block_doh_bypass"
+    private const val KEY_ENCRYPTED = "encrypted_dns"
+    private const val KEY_CNAME = "cname_check"
+    private const val KEY_SCAM_WATCH = "scam_watch"
+    private const val KEY_FAMILY = "family_mode"
     private const val KEY_NIGHT_ON = "night_on"
     private const val KEY_NIGHT_START = "night_start_min"
     private const val KEY_NIGHT_END = "night_end_min"
@@ -115,6 +119,22 @@ object Prefs {
     /** Stop apps from using their own private DNS servers to go around Unseen. */
     fun blockDoh(context: Context): Boolean = prefs(context).getBoolean(KEY_DOH, true)
     fun setBlockDoh(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_DOH, on).apply()
+
+    /** Send allowed lookups over DNS-over-HTTPS (falls back to plain DNS if it fails). */
+    fun encryptedDns(context: Context): Boolean = prefs(context).getBoolean(KEY_ENCRYPTED, true)
+    fun setEncryptedDns(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_ENCRYPTED, on).apply()
+
+    /** Look behind a site's own address for a hidden tracker (CNAME cloaking). */
+    fun cnameCheck(context: Context): Boolean = prefs(context).getBoolean(KEY_CNAME, true)
+    fun setCnameCheck(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_CNAME, on).apply()
+
+    /** Warn about scam messages in notifications (needs Notification access). */
+    fun scamWatch(context: Context): Boolean = prefs(context).getBoolean(KEY_SCAM_WATCH, true)
+    fun setScamWatch(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SCAM_WATCH, on).apply()
+
+    /** The simple, big-button screen for parents and anyone new to phones. */
+    fun familyMode(context: Context): Boolean = prefs(context).getBoolean(KEY_FAMILY, false)
+    fun setFamilyMode(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_FAMILY, on).apply()
 
     /** Night block: chosen apps get no internet between start and end (minutes after midnight). */
     fun nightOn(context: Context): Boolean = prefs(context).getBoolean(KEY_NIGHT_ON, false)

@@ -127,6 +127,7 @@ fun UnseenTheme(content: @Composable () -> Unit) {
     androidx.compose.runtime.remember {
         Appearance.load(context)
         Lang.load(context)
+        Family.load(context)
     }
     val system = isSystemInDarkTheme()
     val dark = when (Appearance.mode) {

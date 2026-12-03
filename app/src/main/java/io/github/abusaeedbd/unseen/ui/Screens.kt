@@ -182,6 +182,8 @@ fun UnseenScreen(actions: ScreenActions) {
                             page == "safe" -> SafeScreen(onBack = { page = null }, actions = actions, onOpenPage = { page = it })
                             page == "aware" -> AwarenessScreen(onBack = { page = "safe" })
                             page == "permissions" -> PermissionsScreen(onBack = { page = null }, actions = actions)
+                            page == "night" -> NightScreen(onBack = { page = null }, actions = actions)
+                            Family.on && pkg == null -> FamilyHome(actions, onOpenPage = { page = it }, onShare = { showShare = true })
                             pkg != null -> AppDetailScreen(pkg, onBack = { detailFor = null }, actions = actions)
                             tab == Tab.Overview -> HomeScreen(
                                 actions = actions,
@@ -196,7 +198,7 @@ fun UnseenScreen(actions: ScreenActions) {
                             else -> SettingsScreen(actions, onOpenPage = { page = it }, onSetDataPack = { showDataPack = true })
                         }
                     }
-                    if (detailFor == null && page == null) {
+                    if (detailFor == null && page == null && !Family.on) {
                         TabBar(tab, hazeState, Modifier.align(Alignment.BottomCenter)) { tab = it }
                     }
                 }
@@ -438,6 +440,7 @@ private fun HomeScreen(
             ) {
                 QuickChip(tr("Security check")) { onOpenPage("security") }
                 QuickChip(tr("Permissions", "অনুমতি")) { onOpenPage("permissions") }
+                QuickChip(tr("Last night", "গত রাত")) { onOpenPage("night") }
                 QuickChip(tr("Stay safe")) { onOpenPage("aware") }
                 QuickChip(tr("Data pack", "ডেটা প্যাক"), onClick = onSetDataPack)
             }
@@ -908,7 +911,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         IosGroup {
-                            Text("No matching apps found.", color = Label2, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+                            Text(tr("No matching apps found."), color = Label2, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
                         }
                     }
                 }
@@ -939,7 +942,7 @@ private fun AppsScreen(onChanged: () -> Unit, onOpenApp: (String) -> Unit) {
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                IosFooter("Banking apps like bKash, Nagad and Rocket are paused by default so they keep working.")
+                IosFooter(tr("Banking apps like bKash, Nagad and Rocket are paused by default so they keep working."))
                 Spacer(Modifier.height(TabBarSpace))
             }
         }
@@ -1072,9 +1075,9 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                         Spacer(Modifier.height(14.dp))
                         IosHairline(0.dp)
                         Spacer(Modifier.height(12.dp))
-                        LabelledLine("Tracker companies: ", if (g.companies.isEmpty()) "None detected" else g.companies.joinToString(", "))
+                        LabelledLine("Tracker companies: ", if (g.companies.isEmpty()) tr("None detected") else g.companies.joinToString(", "))
                         Spacer(Modifier.height(4.dp))
-                        LabelledLine("Has access to: ", if (g.permissions.isEmpty()) "No sensitive permissions" else g.permissions.joinToString(", "))
+                        LabelledLine("Has access to: ", if (g.permissions.isEmpty()) tr("No sensitive permissions") else g.permissions.joinToString(", "))
                         Row(
                             Modifier
                                 .padding(top = 12.dp)
@@ -1082,7 +1085,7 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                                 .clickable(role = Role.Button) { showHow = !showHow },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("How is this calculated?", color = AccentSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("How is this calculated?"), color = AccentSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 painterResource(R.drawable.ic_chevron_down),
@@ -1125,8 +1128,8 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
             if (isRealApp) {
                 IosGroup {
                     IosSwitchRow(
-                        title = if (paused) "Protection paused for this app" else "Protect this app",
-                        subtitle = if (paused) "Nothing is blocked for this app" else "Trackers, ads and scam sites are blocked",
+                        title = if (paused) tr("Protection paused for this app") else tr("Protect this app"),
+                        subtitle = if (paused) tr("Nothing is blocked for this app") else tr("Trackers, ads and scam sites are blocked"),
                         checked = !paused,
                     ) { protect ->
                         val apply = {
@@ -1140,14 +1143,14 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                             actions.appSettingsChanged()
                             hud(if (protect) "$label protected" else "$label paused")
                         }
-                        if (protect) apply() else auth("Pause protection for this app", apply)
+                        if (protect) apply() else auth(tr("Pause protection for this app"), apply)
                     }
                     IosHairline()
                     IosSwitchRow(
-                        title = "Block internet for this app",
+                        title = tr("Block internet for this app"),
                         subtitle = if (internetBlocked)
-                            "This app can't reach the internet while Unseen is on. Good for offline games and tools."
-                        else "Cut this app off completely, for apps that don't need the internet.",
+                            tr("This app can't reach the internet while Unseen is on. Good for offline games and tools.")
+                        else tr("Cut this app off completely, for apps that don't need the internet."),
                         checked = internetBlocked,
                     ) { block ->
                         Prefs.setInternetBlocked(context, packageName, block)
@@ -1162,10 +1165,10 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                     }
                     IosHairline()
                     IosSwitchRow(
-                        title = "Block at night",
+                        title = tr("Block at night"),
                         subtitle = if (Prefs.nightOn(context))
                             "No internet ${clock(Prefs.nightStart(context))}–${clock(Prefs.nightEnd(context))}. Change the hours in Settings → Night block."
-                        else "Turn on Night block in Settings for this to work.",
+                        else tr("Turn on Night block in Settings for this to work."),
                         checked = nightBlocked,
                     ) { block ->
                         Prefs.setNightBlocked(context, packageName, block)
@@ -1178,7 +1181,7 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                     }
                 }
                 if (internetBlocked) {
-                    IosFooter("Apps already connected may keep working until you close and reopen them.")
+                    IosFooter(tr("Apps already connected may keep working until you close and reopen them."))
                 }
             }
 
@@ -1187,13 +1190,13 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                     value = withContext(Dispatchers.IO) { AppScanner.scan(context, AppNames.realPackage(packageName)) }
                 }
                 Column {
-                    IosSectionHeader("Built into this app")
+                    IosSectionHeader(tr("Built into this app"))
                     IosGroup {
                         val list = sdks
                         Column(Modifier.padding(16.dp)) {
                             when {
-                                list == null -> Text("Looking inside the app…", color = Label2, fontSize = 13.sp)
-                                list.isEmpty() -> Text("No known tracker or ad SDKs found inside this app.", color = Label2, fontSize = 13.sp)
+                                list == null -> Text(tr("Looking inside the app…"), color = Label2, fontSize = 13.sp)
+                                list.isEmpty() -> Text(tr("No known tracker or ad SDKs found inside this app."), color = Label2, fontSize = 13.sp)
                                 else -> {
                                     Text(
                                         "${list.size} tracker and ad ${if (list.size == 1) "SDK" else "SDKs"} found in the app's code",
@@ -1213,16 +1216,16 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                             }
                         }
                     }
-                    IosFooter("Built in doesn't mean it runs every time. Unseen blocks what it can see these SDKs trying to reach.")
+                    IosFooter(tr("Built in doesn't mean it runs every time. Unseen blocks what it can see these SDKs trying to reach."))
                 }
             }
 
             Column {
-                IosSectionHeader("Unseen stopped this app from contacting")
+                IosSectionHeader(tr("Unseen stopped this app from contacting"))
                 IosGroup {
                     if (domains.isEmpty()) {
                         Text(
-                            "No tracker requests recorded for this app today.",
+                            tr("No tracker requests recorded for this app today."),
                             color = Label2,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -1268,9 +1271,9 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
     }
     confirmAllow?.let { domain ->
         ConfirmDialog(
-            title = "Allow this site?",
+            title = tr("Allow this site?"),
             text = "$domain will no longer be blocked in any app. Only do this if something stopped working.",
-            confirm = "Allow",
+            confirm = tr("Allow"),
             onConfirm = {
                 confirmAllow = null
                 auth("Allow $domain") {
@@ -1408,6 +1411,14 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
     var blockGambling by remember { mutableStateOf(Prefs.blockGambling(context)) }
     var blockMaker by remember { mutableStateOf(Prefs.blockMakerTracking(context)) }
     var blockDoh by remember { mutableStateOf(Prefs.blockDoh(context)) }
+    var encryptedDns by remember { mutableStateOf(Prefs.encryptedDns(context)) }
+    var cnameCheck by remember { mutableStateOf(Prefs.cnameCheck(context)) }
+    var scamWatch by remember { mutableStateOf(Prefs.scamWatch(context)) }
+    var listenerOn by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        listenerOn = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        onPauseOrDispose { }
+    }
     var nightOn by remember { mutableStateOf(Prefs.nightOn(context)) }
     var nightStart by remember { mutableStateOf(Prefs.nightStart(context)) }
     var nightEnd by remember { mutableStateOf(Prefs.nightEnd(context)) }
@@ -1441,26 +1452,31 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 SettingsMenuRow(
                     tr("Blocking", "আটকানো"),
                     tr("Trackers, ads, scams, gambling, allowed sites", "ট্র্যাকার, বিজ্ঞাপন, প্রতারণা, জুয়া, অনুমোদিত সাইট"),
+                    R.drawable.ic_set_block,
                 ) { section = "block" }
                 IosHairline()
                 SettingsMenuRow(
                     tr("Protection", "সুরক্ষা"),
                     tr("App lock, always on, night block, alerts", "অ্যাপ লক, সবসময় চালু, রাতের ব্লক, সতর্কবার্তা"),
+                    R.drawable.ic_set_protect,
                 ) { section = "protect" }
                 IosHairline()
                 SettingsMenuRow(
                     tr("Safety tools", "নিরাপত্তার টুল"),
                     tr("Safety score, permissions, tips, security check, links, data pack", "স্কোর, অনুমতি, পরামর্শ, নিরাপত্তা যাচাই, লিংক, ডেটা প্যাক"),
+                    R.drawable.ic_set_tools,
                 ) { section = "tools" }
                 IosHairline()
                 SettingsMenuRow(
                     tr("Look and language", "চেহারা আর ভাষা"),
                     tr("Dark, light, English, বাংলা", "ডার্ক, লাইট, English, বাংলা"),
+                    R.drawable.ic_set_look,
                 ) { section = "look" }
                 IosHairline()
                 SettingsMenuRow(
                     tr("Activity and your data", "কার্যকলাপ আর আপনার তথ্য"),
                     tr("What happened, export report, about Unseen", "কী ঘটেছে, রিপোর্ট এক্সপোর্ট, Unseen সম্পর্কে"),
+                    R.drawable.ic_set_data,
                 ) { section = "data" }
             }
         } else {
@@ -1493,10 +1509,10 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         // Appearance
         if (section == "look") Column {
             IosSectionHeader(tr("Appearance"))
-            val labels = mapOf("dark" to "Dark", "light" to "Light", "system" to "Same as phone")
+            val labels = mapOf("dark" to tr("Dark"), "light" to tr("Light"), "system" to tr("Same as phone"))
             IosSegmented(
                 options = labels.values.toList(),
-                selected = labels[Appearance.mode] ?: "Dark",
+                selected = labels[Appearance.mode] ?: tr("Dark"),
                 onSelect = { label ->
                     val mode = labels.entries.first { it.value == label }.key
                     Appearance.set(context, mode)
@@ -1512,27 +1528,74 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 selected = if (Lang.bn) "বাংলা" else "English",
                 onSelect = { label -> Lang.set(context, label == "বাংলা") },
             )
-            IosFooter(tr("Bengali covers Overview, Make my phone safe, the safety tips and alerts for now. More screens will follow.", "আপাতত Overview, \"ফোন নিরাপদ করুন\", নিরাপত্তার পরামর্শ আর সতর্কবার্তা বাংলায়। বাকি স্ক্রিন পরে আসবে।"))
+            IosFooter(tr("Bengali covers most screens. Company names and a few details stay in English.", "বেশিরভাগ স্ক্রিন এখন বাংলায়। কোম্পানির নাম আর কিছু খুঁটিনাটি ইংরেজিতে থাকবে।"))
+        }
+
+        // Simple mode
+        if (section == "look") Column {
+            IosSectionHeader(tr("Simple mode", "সহজ মোড"))
+            IosGroup {
+                IosSwitchRow(
+                    tr("Simple mode for family", "পরিবারের জন্য সহজ মোড"),
+                    tr(
+                        "One big status and four big buttons, for parents or anyone new to phones. Leaving it asks for the app lock.",
+                        "একটা বড় অবস্থা আর চারটা বড় বোতাম, বাবা-মা বা নতুন ব্যবহারকারীর জন্য। বন্ধ করতে অ্যাপ লক চাইবে।",
+                    ),
+                    Family.on,
+                ) { on ->
+                    Family.set(context, on)
+                    if (on && !Prefs.lockEnabled(context)) {
+                        hud(tr("Tip: turn on App lock so only you can leave simple mode", "পরামর্শ: অ্যাপ লক চালু করুন, যাতে শুধু আপনি সহজ মোড বন্ধ করতে পারেন"))
+                    }
+                }
+            }
         }
 
         // What to block
         if (section == "block") Column {
             IosSectionHeader(tr("What to block"))
             IosGroup {
-                IosSwitchRow("Trackers", "Always on. ${Blocklist.sizeOf(Category.TRACKER)} tracker services inside apps.", checked = true, enabled = false) { }
+                IosSwitchRow(tr("Trackers"), "Always on. ${Blocklist.sizeOf(Category.TRACKER)} tracker services inside apps.", checked = true, enabled = false) { }
                 IosHairline()
                 IosSwitchRow("Ads", listInfo(Blocklist.sizeOf(Category.AD), "ad and malware sites"), blockAds) { on ->
                     toggle(on, "Ad blocking") { Prefs.setBlockAds(context, it); blockAds = it }
                 }
                 IosHairline()
                 IosSwitchRow(
-                    "Scam & dangerous sites",
+                    tr("Scam & dangerous sites"),
                     listInfo(Blocklist.sizeOf(Category.SCAM), "phishing and malware sites") + " Also fake bKash and Nagad pages.",
                     blockScams,
                 ) { on -> toggle(on, "Scam protection") { Prefs.setBlockScams(context, it); blockScams = it } }
                 IosHairline()
-                IosSwitchRow("Gambling & betting sites", listInfo(Blocklist.sizeOf(Category.GAMBLING), "gambling sites"), blockGambling) { on ->
+                IosSwitchRow(tr("Gambling & betting sites"), listInfo(Blocklist.sizeOf(Category.GAMBLING), "gambling sites"), blockGambling) { on ->
                     toggle(on, "Gambling blocking") { Prefs.setBlockGambling(context, it); blockGambling = it }
+                }
+                IosHairline()
+                IosSwitchRow(
+                    tr("Encrypted lookups", "এনক্রিপ্টেড লুকআপ"),
+                    tr(
+                        "Sends the lookups Unseen lets through over HTTPS, so your mobile operator or Wi-Fi owner can't see or change which sites you visit. Uses normal DNS for a few minutes if it ever fails.",
+                        "Unseen যে লুকআপগুলো যেতে দেয় সেগুলো HTTPS-এ পাঠায়, তাই মোবাইল অপারেটর বা Wi-Fi-এর মালিক দেখতে বা বদলাতে পারে না আপনি কোন সাইটে যাচ্ছেন। কখনো কাজ না করলে কয়েক মিনিট সাধারণ DNS ব্যবহার করে।",
+                    ),
+                    encryptedDns,
+                ) { on ->
+                    Prefs.setEncryptedDns(context, on)
+                    encryptedDns = on
+                    actions.appSettingsChanged()
+                    EventLog.add(context, if (on) "Encrypted lookups turned on" else "Encrypted lookups turned off", warning = !on)
+                }
+                IosHairline()
+                IosSwitchRow(
+                    tr("Hidden trackers", "লুকানো ট্র্যাকার"),
+                    tr(
+                        "Some sites run a tracker under their own address. Unseen checks where each address really points and blocks the ones that lead to trackers.",
+                        "কিছু সাইট নিজের ঠিকানার আড়ালে ট্র্যাকার চালায়। প্রতিটা ঠিকানা আসলে কোথায় যায় Unseen দেখে, ট্র্যাকারে গেলে আটকায়।",
+                    ),
+                    cnameCheck,
+                ) { on ->
+                    Prefs.setCnameCheck(context, on)
+                    cnameCheck = on
+                    actions.appSettingsChanged()
                 }
                 IosHairline()
                 IosSwitchRow(
@@ -1563,7 +1626,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             }
             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    updateMessage ?: if (lastUpdated == 0L) "Lists not downloaded yet" else "Lists updated ${dayAndClock(lastUpdated)} · they update daily",
+                    updateMessage ?: if (lastUpdated == 0L) tr("Lists not downloaded yet") else "Lists updated ${dayAndClock(lastUpdated)} · they update daily",
                     color = Label2,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
@@ -1572,11 +1635,11 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(14.dp), color = AccentSoft, strokeWidth = 2.dp)
                         Spacer(Modifier.width(6.dp))
-                        Text("Updating", color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Updating"), color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     Text(
-                        "Update now",
+                        tr("Update now"),
                         color = AccentSoft,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1585,7 +1648,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                             .clickable(role = Role.Button) {
                                 scope.launch {
                                     val ok = ListUpdater.updateAll(context)
-                                    updateMessage = if (ok) null else "Update failed. Check your internet and try again."
+                                    updateMessage = if (ok) null else tr("Update failed. Check your internet and try again.")
                                     actions.filtersChanged()
                                     hud(if (ok) "Blocklists updated" else "Update failed")
                                 }
@@ -1601,10 +1664,10 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             IosSectionHeader(tr("Security"))
             IosGroup {
                 IosSwitchRow(
-                    "App lock",
+                    tr("App lock"),
                     if (Auth.deviceIsSecure(context))
-                        "Ask for your fingerprint, face or PIN before protection can be turned off or apps paused."
-                    else "Set a screen lock on your phone first.",
+                        tr("Ask for your fingerprint, face or PIN before protection can be turned off or apps paused.")
+                    else tr("Set a screen lock on your phone first."),
                     checked = lockOn,
                     enabled = Auth.deviceIsSecure(context),
                 ) { on -> actions.setAppLock(on) { result -> lockOn = result } }
@@ -1612,12 +1675,12 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             Spacer(Modifier.height(12.dp))
             IosGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Keep Unseen always on", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Keep Unseen always on"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text(
                         when {
-                            state != Protection.ON -> "Turn protection on to check this setting."
-                            alwaysOn -> "Always-on is ON. Unseen comes back by itself if it is closed."
-                            else -> "Turn on Always-on so Unseen restarts by itself if someone closes it."
+                            state != Protection.ON -> tr("Turn protection on to check this setting.")
+                            alwaysOn -> tr("Always-on is ON. Unseen comes back by itself if it is closed.")
+                            else -> tr("Turn on Always-on so Unseen restarts by itself if someone closes it.")
                         },
                         color = if (state == Protection.ON && alwaysOn) IosGreen else Label2,
                         fontSize = 13.sp,
@@ -1652,7 +1715,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Open Android settings", color = AccentSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Open Android settings"), color = AccentSoft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(14.dp))
                     }
                 }
@@ -1684,24 +1747,24 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 IosHairline()
                 IosRow(onClick = { onOpenPage("security") }, trailing = { Chevron() }) {
                     Text("Security check", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Apps that can read your screen, notifications or typing", color = Label2, fontSize = 12.sp)
+                    Text(tr("Apps that can read your screen, notifications or typing"), color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = { onOpenPage("link") }, trailing = { Chevron() }) {
-                    Text("Check a link", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Find out if a link is a known scam before opening it", color = Label2, fontSize = 12.sp)
+                    Text(tr("Check a link"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Find out if a link is a known scam before opening it"), color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = actions.showKeepRunning, trailing = { Chevron() }) {
-                    Text("Keep Unseen running", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("Stop your phone from turning protection off to save battery", color = Label2, fontSize = 12.sp)
+                    Text(tr("Keep Unseen running"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Stop your phone from turning protection off to save battery"), color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
                 IosRow(onClick = onSetDataPack, trailing = { Chevron() }) {
-                    Text("Mobile data pack", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Mobile data pack"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
                         if (Prefs.packPriceTaka(context) > 0) "৳${Prefs.packPriceTaka(context)} for ${Prefs.packGb(context)} GB · shows savings in taka"
-                        else "Set your pack's price to see savings in taka",
+                        else tr("Set your pack's price to see savings in taka"),
                         color = Label2,
                         fontSize = 12.sp,
                     )
@@ -1743,6 +1806,13 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     },
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            IosGroup {
+                IosRow(onClick = { onOpenPage("night") }, trailing = { Chevron() }) {
+                    Text(tr("Last night's data use", "গত রাতের ডেটা খরচ"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Which apps used the internet while you slept", "আপনি ঘুমানোর সময় কোন অ্যাপ ইন্টারনেট ব্যবহার করেছে"), color = Label2, fontSize = 12.sp)
+                }
+            }
             IosFooter(
                 tr(
                     "Pick apps in each app's page: Apps → an app → Block at night. Good for games and social apps that keep you up.",
@@ -1767,6 +1837,36 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     alertsOn = on
                     actions.appSettingsChanged()
                 }
+                IosHairline()
+                IosSwitchRow(
+                    tr("Scam message warnings", "প্রতারণার মেসেজ সতর্কতা"),
+                    tr(
+                        "Warns when an SMS, WhatsApp or Messenger message asks for your OTP, says money was \"sent by mistake\", or has a scam link. Checked on your phone, never stored.",
+                        "কোনো SMS, WhatsApp বা Messenger মেসেজে OTP চাইলে, \"ভুল করে টাকা পাঠিয়েছি\" বললে বা প্রতারণার লিংক থাকলে সতর্ক করবে। ফোনেই যাচাই হয়, কিছু রাখা হয় না।",
+                    ),
+                    scamWatch,
+                ) { on ->
+                    Prefs.setScamWatch(context, on)
+                    scamWatch = on
+                }
+                if (scamWatch && !listenerOn) {
+                    IosHairline()
+                    IosRow(onClick = {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) { }
+                    }, trailing = { Chevron() }) {
+                        Text(tr("Turn on Notification access for Unseen", "Unseen-এর জন্য Notification access চালু করুন"), color = AccentSoft, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            tr("Needed to see new messages. Unseen checks them on the phone and keeps nothing.", "নতুন মেসেজ দেখতে লাগবে। Unseen ফোনেই যাচাই করে, কিছুই রাখে না।"),
+                            color = Label2,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
             }
         }
 
@@ -1775,13 +1875,13 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             IosSectionHeader(tr("Allowed sites"))
             IosGroup {
                 if (allowed.isEmpty()) {
-                    Text("No custom allowed sites.", color = Label2, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                    Text(tr("No custom allowed sites."), color = Label2, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 }
                 allowed.forEachIndexed { index, domain ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(domain, color = Fg, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
-                            "Block again",
+                            tr("Block again"),
                             color = AccentSoft,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1799,7 +1899,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     if (index < allowed.lastIndex) IosHairline()
                 }
             }
-            IosFooter("These are never blocked. Remove one to block it again.")
+            IosFooter(tr("These are never blocked. Remove one to block it again."))
         }
 
         // Activity
@@ -1808,7 +1908,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             IosGroup {
                 val shown = events.take(10)
                 if (shown.isEmpty()) {
-                    Text("Nothing yet.", color = Label2, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                    Text(tr("Nothing yet."), color = Label2, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 }
                 shown.forEachIndexed { index, event ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -1843,9 +1943,9 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                         Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(18.dp))
                     },
                 ) {
-                    Text("Export report", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(tr("Export report"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        "A file with what Unseen blocked: per day, per hour, per app and per site, plus your settings.",
+                        tr("A file with what Unseen blocked: per day, per hour, per app and per site, plus your settings."),
                         color = Label2,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -1853,7 +1953,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     )
                 }
             }
-            IosFooter("It lists the apps you use and the trackers they contacted, not the websites you visit. Nothing leaves your phone unless you share the file.")
+            IosFooter(tr("It lists the apps you use and the trackers they contacted, not the websites you visit. Nothing leaves your phone unless you share the file."))
         }
 
         // About
@@ -2173,10 +2273,31 @@ private fun dayAndClock(millis: Long): String {
 }
 
 @Composable
-private fun SettingsMenuRow(title: String, subtitle: String, onClick: () -> Unit) {
-    IosRow(onClick = onClick, trailing = { Chevron() }) {
-        Text(title, color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = Label2, fontSize = 12.sp)
+private fun SettingsMenuRow(title: String, subtitle: String, icon: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(3.dp))
+            Text(subtitle, color = Label2, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Chevron()
     }
 }
 

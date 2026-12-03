@@ -115,5 +115,16 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Optional: warns about scam messages in notifications. Works only after the user turns
+             on Notification access for Unseen; text is checked on the phone and not kept. -->
+        <service
+            android:name=".scam.ScamWatchService"
+            android:exported="true"
+            android:label="Unseen scam message warnings"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

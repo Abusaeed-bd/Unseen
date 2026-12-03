@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.6.0 (draft)
+
+Includes 0.4.3 below (not released separately).
+
+**v0.5 — deeper view**
+- **Hidden trackers (CNAME cloaking)**: when a harmless-looking address turns out to be
+  another name for a tracker or ad server, the app gets a blocked answer. Counted per day in
+  the report ("cloakedTrackers"). Settings → Blocking.
+- **Last night**: which apps used the internet during your night hours and how much, from
+  Android's own counters (needs Usage access), with "Block at night" next to each app.
+  On Overview's shortcuts and in Settings → Protection.
+
+**v0.6 — for the people who need it most**
+- **Scam message warnings**: with Notification access, Unseen reads new notifications on the
+  phone and warns when a message asks for an OTP/PIN, says money was "sent by mistake",
+  threatens to block an account, offers prizes or money-first jobs, or carries a scam link.
+  Real OTP messages that say "never share" are not flagged. Nothing is stored. Tapping the
+  warning opens Check a link with the message. Counted in the safety score.
+- **Simple mode for family**: one big protected/not-protected status and four big buttons
+  (check a link, is my phone safe, safety tips, send this week's report). No tab bar.
+  Leaving it asks for the app lock. Settings → Look and language.
+
+**Not yet: full traffic mode.** Seeing every connection (not only lookups) needs a complete
+network stack inside the app. Done badly it can break the internet on the phone, so it waits
+until it can be built and tested on real phones.
+
+## 0.4.3 (draft)
+
+- **Encrypted lookups**: the lookups Unseen lets through now go over DNS-over-HTTPS
+  (Cloudflare 1.1.1.1, then Google 8.8.8.8), so a mobile operator or Wi-Fi owner can't read
+  or change them. If both fail three times in a row, Unseen uses normal DNS for five minutes
+  and tries again. On by default; Settings → Blocking. Counted in the safety score.
+- **More Bengali**: Settings, the Apps list and each app's page.
+- Settings menu rows are larger, each with its own icon.
+
 ## 0.4.2 (draft)
 
 Includes everything from the unreleased 0.4.1 below.

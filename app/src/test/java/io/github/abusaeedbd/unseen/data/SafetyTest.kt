@@ -122,7 +122,7 @@ class SafetyScoreTest {
         protectionOn = all, alwaysOn = all, batteryFree = all, scams = all, ads = all, gambling = all,
         makerListExists = true, maker = all, appLock = all, privateDnsStrict = !all, riskyApps = if (all) 0 else 2,
         listsAgeDays = if (all) 0 else null, notifications = all,
-        fakeMoneyApps = if (all) 0 else 1, dohBlocked = all, staleApps = if (all) 0 else 3,
+        fakeMoneyApps = if (all) 0 else 1, dohBlocked = all, encryptedDns = all, scamWatch = all, staleApps = if (all) 0 else 3,
     )
 
     @org.junit.Test
@@ -145,7 +145,7 @@ class SafetyScoreTest {
     @org.junit.Test
     fun protectionOffCostsMost() {
         val score = SafetyScore.score(SafetyScore.checks(inputs(true).copy(protectionOn = false)))
-        org.junit.Assert.assertEquals(84, score) // 20 of 125
+        org.junit.Assert.assertEquals(86, score) // 20 of 140
     }
 }
 
@@ -184,5 +184,39 @@ class AppScannerTest {
     @org.junit.Test
     fun cleanCodeFindsNothing() {
         org.junit.Assert.assertTrue(AppScanner.findIn("Lcom/example/MyApp;".toByteArray()).isEmpty())
+    }
+}
+
+class ScamTextTest {
+    private val none: (String) -> io.github.abusaeedbd.unseen.dns.Category? = { null }
+
+    @org.junit.Test
+    fun realBkashOtpIsFine() {
+        org.junit.Assert.assertNull(ScamText.check("Your bKash verification code is 482913. Never share this code with anyone.", none))
+        org.junit.Assert.assertNull(ScamText.check("আপনার বিকাশ ভেরিফিকেশন কোড 482913। কোডটি কাউকে দিবেন না।", none))
+    }
+
+    @org.junit.Test
+    fun askingForOtpIsFlagged() {
+        val w = ScamText.check("Bhai ami bKash office theke bolchi, apnar mobile e ekta OTP gese, oita amake send me koren", none)
+        org.junit.Assert.assertTrue(ScamText.Kind.OTP_REQUEST in w!!.kinds)
+        val bn = ScamText.check("আপনার ফোনে একটা কোড গেছে, কোডটা আমাকে বলুন", none)
+        org.junit.Assert.assertTrue(ScamText.Kind.OTP_REQUEST in bn!!.kinds)
+    }
+
+    @org.junit.Test
+    fun sentByMistakeIsFlagged() {
+        val w = ScamText.check("ভাই ভুল করে আপনার নম্বরে ৫০০০ টাকা চলে গেছে, প্লিজ ফেরত দিন", none)
+        org.junit.Assert.assertTrue(ScamText.Kind.SENT_BY_MISTAKE in w!!.kinds)
+    }
+
+    @org.junit.Test
+    fun shoppingIsNotPin() {
+        org.junit.Assert.assertNull(ScamText.check("Your shopping order has shipped. Give me a rating later!", none))
+    }
+
+    @org.junit.Test
+    fun ordinaryChatIsFine() {
+        org.junit.Assert.assertNull(ScamText.check("কাল সকালে অফিসে দেখা হবে, খাবার নিয়ে আসিস", none))
     }
 }

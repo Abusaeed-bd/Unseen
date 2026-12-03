@@ -84,6 +84,15 @@ object ExportReport {
             })
             put("unusualAlerts", Prefs.alertsOn(context))
             put("blockDohBypass", Prefs.blockDoh(context))
+            put("cnameCheck", Prefs.cnameCheck(context))
+            put("scamWatch", Prefs.scamWatch(context))
+            put("familyMode", Prefs.familyMode(context))
+            put("encryptedDns", JSONObject().apply {
+                put("on", Prefs.encryptedDns(context))
+                put("answeredSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.answered.get())
+                put("plainFallbacksSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.fellBack.get())
+                put("restingNow", io.github.abusaeedbd.unseen.dns.DohClient.resting())
+            })
             put("usageAccess", PermissionAudit.hasUsageAccess(context))
         })
         report.put("keepRunning", JSONObject().apply {
@@ -121,6 +130,7 @@ object ExportReport {
                         put("unattributed", extra.unattributed)
                         put("creditedAsProbably", extra.guessed)
                         put("privateDnsLookupsStopped", extra.dohBlocked)
+                        put("cloakedTrackers", extra.cloaked)
                     }
                     snap.hours[date]?.let { put("perHour", JSONArray(it)) }
                 })

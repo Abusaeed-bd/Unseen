@@ -32,6 +32,8 @@ import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.Stats
 import io.github.abusaeedbd.unseen.dns.Blocklist
+import io.github.abusaeedbd.unseen.dns.DohClient
+import io.github.abusaeedbd.unseen.dns.DnsAnswer
 import io.github.abusaeedbd.unseen.dns.Category
 import io.github.abusaeedbd.unseen.dns.DnsMessage
 import io.github.abusaeedbd.unseen.dns.IpUdpPacket
@@ -157,6 +159,8 @@ class UnseenVpnService : VpnService() {
     @Volatile private var nightStart = 0
     @Volatile private var nightEnd = 6 * 60
     @Volatile private var alertsOn = true
+    @Volatile private var encryptedDns = true
+    @Volatile private var cnameCheck = true
 
     private fun isNight(): Boolean {
         val now = java.time.LocalTime.now()
@@ -403,6 +407,8 @@ class UnseenVpnService : VpnService() {
         nightStart = Prefs.nightStart(this)
         nightEnd = Prefs.nightEnd(this)
         alertsOn = Prefs.alertsOn(this)
+        encryptedDns = Prefs.encryptedDns(this)
+        cnameCheck = Prefs.cnameCheck(this)
 
         // Our own traffic (list downloads, upstream DNS) must not loop back into the VPN.
         val skip = Prefs.pausedApps(this) + packageName
@@ -656,6 +662,16 @@ class UnseenVpnService : VpnService() {
     }
 
     private fun forward(packet: IpUdpPacket.Udp, query: ByteArray, output: FileOutputStream) {
+        if (encryptedDns) {
+            val answer = DohClient.resolve(query)
+            if (answer != null) {
+                // The answer's id must match the question's; DoH servers keep it, but be sure.
+                answer[0] = query[0]
+                answer[1] = query[1]
+                if (!blockedAsCloaked(packet, query, answer, output)) reply(packet, answer, output)
+                return
+            }
+        }
         for (server in UPSTREAM_DNS) {
             try {
                 DatagramSocket().use { socket ->
@@ -665,13 +681,40 @@ class UnseenVpnService : VpnService() {
                     val answer = ByteArray(4096)
                     val received = DatagramPacket(answer, answer.size)
                     socket.receive(received)
-                    reply(packet, answer.copyOf(received.length), output)
+                    val bytes = answer.copyOf(received.length)
+                    if (!blockedAsCloaked(packet, query, bytes, output)) reply(packet, bytes, output)
                 }
                 return
             } catch (e: IOException) {
                 // Try the next server.
             }
         }
+    }
+
+    /**
+     * Cloaked trackers: the name looked harmless, but the answer says it is an alias (CNAME)
+     * for a tracker or ad server. Then the app gets a blocked answer instead. True if blocked.
+     */
+    private fun blockedAsCloaked(packet: IpUdpPacket.Udp, query: ByteArray, answer: ByteArray, output: FileOutputStream): Boolean {
+        if (!cnameCheck) return false
+        val targets = try { DnsAnswer.cnameTargets(answer) } catch (e: Exception) { return false }
+        if (targets.isEmpty()) return false
+        val question = DnsMessage.parseQuery(query) ?: return false
+        if (Blocklist.isAllowed(question.name)) return false
+        for (target in targets) {
+            val category = Blocklist.classify(target) ?: continue
+            val uid = ownerUid(packet)
+            reply(packet, DnsMessage.blockedResponse(query, question), output)
+            try {
+                val app = appKey(uid, target)
+                Stats.recordBlocked(app, target, category, isOnMobile())
+                Stats.recordCloaked()
+            } catch (e: Exception) {
+                android.util.Log.w("Unseen", "Could not count a cloaked tracker", e)
+            }
+            return true
+        }
+        return false
     }
 
     private fun reply(packet: IpUdpPacket.Udp, payload: ByteArray, output: FileOutputStream) {

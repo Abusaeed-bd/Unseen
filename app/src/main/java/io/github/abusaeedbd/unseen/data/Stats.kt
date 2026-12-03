@@ -82,6 +82,7 @@ object Stats {
         val unattributed: Int = 0,      // blocked requests whose app Android didn't name
         val guessed: Int = 0,           // of those, how many were credited as "probably" an app
         val dohBlocked: Int = 0,        // lookups of private DNS servers that would go around Unseen
+        val cloaked: Int = 0,           // trackers hidden behind a site's own address (CNAME)
     )
 
     private lateinit var prefs: SharedPreferences
@@ -140,7 +141,7 @@ object Stats {
         }
         prefs.getString(KEY_EXTRA, "")!!.lines().forEach { line ->
             val p = line.split('\t')
-            if (p.size >= 5) extras[p[0]] = Extra(n(p[1]), n(p[2]), n(p[3]), n(p[4]), if (p.size >= 6) n(p[5]) else 0)
+            if (p.size >= 5) extras[p[0]] = Extra(n(p[1]), n(p[2]), n(p[3]), n(p[4]), if (p.size >= 6) n(p[5]) else 0, if (p.size >= 7) n(p[6]) else 0)
         }
         publish()
     }
@@ -222,6 +223,19 @@ object Stats {
         add(LocalDate.now().minusDays(1).toString(), forYesterday)
         scheduleSave()
     }
+
+    /** A tracker hidden behind another name was blocked (already counted as blocked too). */
+    @Synchronized
+    fun recordCloaked() {
+        val day = todayKey()
+        val extra = extras[day] ?: Extra()
+        extras[day] = extra.copy(cloaked = extra.cloaked + 1)
+        scheduleSave()
+    }
+
+    /** Today's cloaked trackers. */
+    @Synchronized
+    fun cloakedToday(): Int = extras[todayKey()]?.cloaked ?: 0
 
     /** A private DNS server lookup was refused (not counted as a tracker). */
     @Synchronized
@@ -342,7 +356,7 @@ object Stats {
                 h.indices.filter { h[it] > 0 }.joinToString("\n") { hour -> "$d\t$hour\t${h[hour]}" }
             })
             .putString(KEY_EXTRA, extras.entries.joinToString("\n") { (d, e) ->
-                "$d\t${e.attempts}\t${e.protectedMinutes}\t${e.unattributed}\t${e.guessed}\t${e.dohBlocked}"
+                "$d\t${e.attempts}\t${e.protectedMinutes}\t${e.unattributed}\t${e.guessed}\t${e.dohBlocked}\t${e.cloaked}"
             })
             .apply()
     }

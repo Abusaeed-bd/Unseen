@@ -102,6 +102,9 @@ fun rememberSafetyChecks(refresh: Int): List<SafetyScore.Check>? {
             notifications = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false,
             fakeMoneyApps = fakes,
             dohBlocked = Prefs.blockDoh(context),
+            encryptedDns = Prefs.encryptedDns(context),
+            scamWatch = Prefs.scamWatch(context) &&
+                androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             staleApps = stale,
         )
     )
@@ -179,6 +182,10 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                     Prefs.setBlockGambling(context, true)
                     Prefs.setBlockMakerTracking(context, true)
                     Prefs.setBlockDoh(context, true)
+                    if (!Prefs.encryptedDns(context)) {
+                        Prefs.setEncryptedDns(context, true)
+                        actions.appSettingsChanged()
+                    }
                     actions.filtersChanged()
                     if (todo.any { it.fix == SafetyScore.Fix.UPDATE_LISTS }) ListUpdater.updateSoon(context)
                     if (todo.any { it.fix == SafetyScore.Fix.TURN_ON }) actions.turnOn()
@@ -205,6 +212,10 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                                         "gambling" -> Prefs.setBlockGambling(context, true)
                                         "maker" -> Prefs.setBlockMakerTracking(context, true)
                                         "doh" -> Prefs.setBlockDoh(context, true)
+                                        "encrypted" -> {
+                                            Prefs.setEncryptedDns(context, true)
+                                            actions.appSettingsChanged()
+                                        }
                                     }
                                     actions.filtersChanged()
                                     if (check.id == "maker") ListUpdater.updateSoon(context)
@@ -216,6 +227,14 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                                 SafetyScore.Fix.PRIVATE_DNS -> actions.openNetworkSettings()
                                 SafetyScore.Fix.SECURITY_CHECK -> onOpenPage("security")
                                 SafetyScore.Fix.PERMISSIONS -> onOpenPage("permissions")
+                                SafetyScore.Fix.SCAM_WATCH -> {
+                                    Prefs.setScamWatch(context, true)
+                                    try {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (e: Exception) { }
+                                }
                                 SafetyScore.Fix.UPDATE_LISTS -> {
                                     ListUpdater.updateSoon(context)
                                     hud(tr("Updating lists", "তালিকা হালনাগাদ হচ্ছে"))

@@ -13,18 +13,19 @@ then released by removing `(draft)`.
 - Everything held back from 0.4.1: Always-on detection, Geist Mono headings, violet glow
   cards, unusual-alert fix, three newly named servers, small Overview fixes
 
-## v0.4.3 — encrypted lookups
+## v0.4.3 — encrypted lookups (built 3 Dec)
 - Encrypted DNS upstream (DNS-over-HTTPS) with fallback to normal DNS if it fails
 - Bengali for Settings, Apps and app pages
 
-## v0.5 — deeper view
-- Full traffic mode (see every connection, not only DNS lookups)
+## v0.5 + v0.6 — built 3 Dec, shipped together as 0.6.0
 - Hidden trackers behind a site's own address (CNAME cloaking)
-- Night data monitor: which apps send data while you sleep, in MB per app
+- Last night: which apps used data while you slept, with Block at night
+- Scam message warnings from notifications (OTP requests, "sent by mistake", threats, prizes, scam links)
+- Simple mode for family
 
-## v0.6 — people who need it most
-- SMS and notification scam warnings (fake bKash messages, OTP requests, scam links)
-- Family mode: big simple screen, locked settings, weekly report to share with family
+## Next
+- Full traffic mode (see every connection, not only DNS lookups): needs an in-app network
+  stack and testing on real phones before it ships
 
 ## Later / parked
 - Scam-caller warnings (needs a reliable number list first)
