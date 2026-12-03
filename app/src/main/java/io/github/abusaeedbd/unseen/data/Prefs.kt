@@ -23,6 +23,7 @@ object Prefs {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_MAKER = "block_maker_tracking"
+    private const val KEY_DOH = "block_doh_bypass"
     private const val KEY_NIGHT_ON = "night_on"
     private const val KEY_NIGHT_START = "night_start_min"
     private const val KEY_NIGHT_END = "night_end_min"
@@ -110,6 +111,10 @@ object Prefs {
     /** Blocks the phone maker's own tracking (Xiaomi, OPPO/Realme, Vivo, Samsung, Huawei). */
     fun blockMakerTracking(context: Context): Boolean = prefs(context).getBoolean(KEY_MAKER, true)
     fun setBlockMakerTracking(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_MAKER, on).apply()
+
+    /** Stop apps from using their own private DNS servers to go around Unseen. */
+    fun blockDoh(context: Context): Boolean = prefs(context).getBoolean(KEY_DOH, true)
+    fun setBlockDoh(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_DOH, on).apply()
 
     /** Night block: chosen apps get no internet between start and end (minutes after midnight). */
     fun nightOn(context: Context): Boolean = prefs(context).getBoolean(KEY_NIGHT_ON, false)

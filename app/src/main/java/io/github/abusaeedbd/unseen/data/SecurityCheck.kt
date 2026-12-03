@@ -128,14 +128,14 @@ object SecurityCheck {
     }
 
     /** Other app stores whose installs count as "from a store". */
-    private val STORES = setOf(
+    internal val STORES = setOf(
         "com.sec.android.app.samsungapps", "com.xiaomi.mipicks", "com.xiaomi.market", "com.heytap.market",
         "com.oppo.market", "com.vivo.appstore", "com.huawei.appmarket", "com.transsion.phonemaster",
         "com.amazon.venezia", "org.fdroid.fdroid",
     )
 
     @Suppress("DEPRECATION")
-    private fun installer(pm: PackageManager, pkg: String): String? = try {
+    internal fun installer(pm: PackageManager, pkg: String): String? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) pm.getInstallSourceInfo(pkg).installingPackageName
         else pm.getInstallerPackageName(pkg)
     } catch (e: Exception) {

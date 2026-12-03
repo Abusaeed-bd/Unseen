@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.4.2 (draft)
+
+Includes everything from the unreleased 0.4.1 below.
+
+**New safety tools**
+- **Look-alike money apps**: Security check now lists apps that call themselves bKash, Nagad,
+  Rocket or a bank but aren't the official app, and official ones that weren't installed from
+  a store. Counts towards the safety score.
+- **Stop apps going around Unseen**: lookups of public DNS-over-HTTPS servers (dns.google,
+  Cloudflare, Quad9, AdGuard, NextDNS and others) are turned away, so apps fall back to
+  normal DNS that Unseen can filter. On by default; Settings → What to block.
+- **Permission clean-up**: apps holding camera, microphone, location, contacts, SMS or call
+  log, with the ones you haven't opened in 30+ days first (needs Usage access).
+- **New app scan**: when an app is installed, Unseen looks inside its code for 31 known
+  tracker and ad SDKs and tells you what it found. Each app's page also shows "Built into
+  this app".
+- **Scan QR** in Check a link: checks the link in a QR code without opening it.
+- **Before you install**: share a Play Store link to Unseen to open Exodus Privacy's public
+  report of the trackers inside that app.
+- Safety score: three new checks (fake money apps, private DNS bypass, forgotten apps with
+  permissions).
+
+## 0.4.1 (not released separately)
+
+**From the 3 Dec report**
+- Unusual-behaviour alerts fired for Authenticator and Play services on days that were
+  normal for them: with only a day or two of history, the average was spread over 7 days
+  and came out far too low. Now only days Unseen was running count, and no alert is sent
+  until there are at least 3 of them.
+- Named three servers that showed as "Ad or tracking server": sstats.adobe.com (Adobe
+  Analytics, in Lightroom), cdn.liftoff-creatives.io (Liftoff ads) and zenmxapps.com
+  (MX Player's ad and settings server).
+- Overview's Today and Safety score cards take the weekly share card's look: a soft violet
+  glow from the corner, a faint violet edge and violet labels.
+- Big headings and numbers (UNSEEN, SETTINGS, APPS, today's count, safety score, taka saved)
+  are now set in Geist Mono Bold instead of round dots, so Unseen has a look of its own.
+- Always-on turned on in Android settings now shows in Unseen right away. Before, Unseen only
+  checked when protection started, so the safety score kept asking for it.
+- More room between the Pause tip and the safety score card on Overview.
+- Taka savings under one paisa show as "৳0" instead of "৳0.00".
+
 ## 0.4.0 (draft)
 
 **Make my phone safe**

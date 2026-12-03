@@ -53,6 +53,12 @@ class MainActivity : ComponentActivity() {
     private val askNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
+    override fun onResume() {
+        super.onResume()
+        // Always-on may have just been switched in Android settings.
+        UnseenVpnService.refreshAlwaysOn()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Alerts ("protection was turned off", "dangerous site blocked") need this on Android 13+.

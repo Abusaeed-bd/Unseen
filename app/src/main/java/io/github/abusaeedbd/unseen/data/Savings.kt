@@ -20,7 +20,11 @@ object Savings {
 
     /** "৳12" or "৳0.40": whole taka once it reaches 10, otherwise two decimals. */
     fun format(taka: Double): String =
-        if (taka >= 10) "৳" + "%,d".format(taka.roundToLong()) else "৳" + "%.2f".format(taka)
+        when {
+            taka >= 10 -> "৳" + "%,d".format(taka.roundToLong())
+            taka < 0.01 -> "৳0"
+            else -> "৳" + "%.2f".format(taka)
+        }
 
     /** Mobile operators count 1 GB as 1024 MB. */
     const val BYTES_PER_GB = 1024.0 * 1024.0 * 1024.0

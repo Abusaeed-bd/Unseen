@@ -97,6 +97,12 @@ private val BN: Map<String, String> = mapOf(
     "Nobody else can turn protection off on your phone." to "আপনার ফোনে অন্য কেউ সুরক্ষা বন্ধ করতে পারবে না।",
     "Block lists up to date" to "ব্লক তালিকা হালনাগাদ",
     "New scam sites appear every day." to "প্রতিদিন নতুন প্রতারণার সাইট আসে।",
+    "No fake money apps" to "কোনো ভুয়া টাকার অ্যাপ নেই",
+    "An app pretending to be bKash, Nagad or a bank can steal your PIN and OTP." to "বিকাশ, নগদ বা ব্যাংক সেজে থাকা অ্যাপ আপনার PIN আর OTP চুরি করতে পারে।",
+    "Apps can't go around Unseen" to "অ্যাপ Unseen এড়াতে পারছে না",
+    "Some apps use their own private DNS to skip blocking." to "কিছু অ্যাপ নিজস্ব গোপন DNS দিয়ে আটকানো এড়িয়ে যায়।",
+    "No forgotten apps with your camera, location or contacts" to "ভুলে যাওয়া অ্যাপের কাছে ক্যামেরা, লোকেশন বা কন্টাক্ট নেই",
+    "Apps you haven't opened in a month don't need these permissions." to "এক মাস খোলেননি এমন অ্যাপের এই অনুমতি লাগে না।",
     "Notifications allowed" to "নোটিফিকেশনের অনুমতি আছে",
     "So Unseen can warn you about scam sites and unusual apps." to "যাতে Unseen প্রতারণার সাইট আর অস্বাভাবিক অ্যাপ নিয়ে সতর্ক করতে পারে।",
     // Settings headings

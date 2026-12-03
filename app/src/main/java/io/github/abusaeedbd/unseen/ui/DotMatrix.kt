@@ -10,6 +10,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -61,38 +64,35 @@ private val GLYPHS: Map<Char, List<String>> = mapOf(
     ' ' to listOf("..", "..", "..", "..", "..", "..", ".."),
 )
 
+@Suppress("unused")
 private fun glyph(c: Char): List<String> = GLYPHS[c.uppercaseChar()] ?: GLYPHS.getValue(' ')
 
 /** Width of [text] in dot columns, including one empty column between glyphs. */
+@Suppress("unused")
 private fun columns(text: String): Int =
     text.sumOf { glyph(it)[0].length } + (text.length - 1).coerceAtLeast(0)
 
 /**
- * Draws [text] as dots. [dot] is the diameter of one dot; dots sit on a grid a little wider
- * than the dot so they read as separate points.
+ * Big headings and numbers (UNSEEN, SETTINGS, today's count, the safety score).
+ *
+ * Since v0.4.1 these are set in Geist Mono Bold instead of round dots, so Unseen has its own
+ * look. [dot] keeps the old size scale: 5 dp ≈ 48 sp. The glyph table above is kept for
+ * reference but no longer drawn.
  */
 @Composable
 fun DotText(text: String, dot: Dp, color: Color = Fg, modifier: Modifier = Modifier) {
-    val pitch = dot * 1.3f
-    val cols = columns(text)
-    Canvas(
-        modifier
-            .size(pitch * cols, pitch * 7)
-            .semantics { contentDescription = text }
-    ) {
-        val p = pitch.toPx()
-        val r = dot.toPx() / 2f
-        var x0 = 0
-        text.forEach { ch ->
-            val rows = glyph(ch)
-            rows.forEachIndexed { y, row ->
-                row.forEachIndexed { x, cell ->
-                    if (cell == '#') drawCircle(color, r, Offset((x0 + x) * p + p / 2f, y * p + p / 2f))
-                }
-            }
-            x0 += rows[0].length + 1
-        }
-    }
+    val size = (dot.value * 9.6f).sp
+    Text(
+        text,
+        color = color,
+        fontFamily = Mono,
+        fontWeight = FontWeight.Bold,
+        fontSize = size,
+        lineHeight = size,
+        letterSpacing = 0.sp,
+        maxLines = 1,
+        modifier = modifier,
+    )
 }
 
 /** A ring of dots; [fraction] of them (clockwise from the top) are lit in [on]. */

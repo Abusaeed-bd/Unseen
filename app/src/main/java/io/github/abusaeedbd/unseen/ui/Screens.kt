@@ -91,6 +91,7 @@ import io.github.abusaeedbd.unseen.data.ListUpdater
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.PrivacyGrade
 import io.github.abusaeedbd.unseen.data.Savings
+import io.github.abusaeedbd.unseen.data.AppScanner
 import io.github.abusaeedbd.unseen.data.SecurityCheck
 import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.Stats
@@ -171,6 +172,7 @@ fun UnseenScreen(actions: ScreenActions) {
                             page == "link" -> LinkCheckScreen(onBack = { page = null })
                             page == "safe" -> SafeScreen(onBack = { page = null }, actions = actions, onOpenPage = { page = it })
                             page == "aware" -> AwarenessScreen(onBack = { page = "safe" })
+                            page == "permissions" -> PermissionsScreen(onBack = { page = null }, actions = actions)
                             pkg != null -> AppDetailScreen(pkg, onBack = { detailFor = null }, actions = actions)
                             tab == Tab.Overview -> HomeScreen(
                                 actions = actions,
@@ -422,14 +424,14 @@ private fun HomeScreen(
             }
         }
 
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SafetyScoreCard(onOpen = { onOpenPage("safe") })
 
             // Today
             val minutes = remember(version) { Stats.protectedMinutesToday() }
             Column {
                 IosSectionHeader(tr("Today"))
-                IosGroup {
+                Box(Modifier.fillMaxWidth().glowCard()) {
                     Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp)) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Column(Modifier.weight(1f)) {
@@ -437,8 +439,9 @@ private fun HomeScreen(
                                 Spacer(Modifier.height(10.dp))
                                 Text(
                                     if (minutes > 0) tr("blocked · ${SetupHelp.duration(minutes.toLong())} protected", "আটকানো · ${SetupHelp.duration(minutes.toLong())} সুরক্ষিত") else tr("blocked today"),
-                                    color = SoftWhite,
-                                    fontSize = 14.sp,
+                                    color = AccentSoft,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                             DotRing(fraction = minutes / minutesSinceMidnight().toFloat(), on = if (state == Protection.ON) Accent else SoftWhite)
@@ -1086,6 +1089,41 @@ private fun AppDetailScreen(packageName: String, onBack: () -> Unit, actions: Sc
                 }
             }
 
+            if (isRealAppKey(packageName)) {
+                val sdks by produceState<Set<AppScanner.Sdk>?>(null, packageName) {
+                    value = withContext(Dispatchers.IO) { AppScanner.scan(context, AppNames.realPackage(packageName)) }
+                }
+                Column {
+                    IosSectionHeader("Built into this app")
+                    IosGroup {
+                        val list = sdks
+                        Column(Modifier.padding(16.dp)) {
+                            when {
+                                list == null -> Text("Looking inside the app…", color = Label2, fontSize = 13.sp)
+                                list.isEmpty() -> Text("No known tracker or ad SDKs found inside this app.", color = Label2, fontSize = 13.sp)
+                                else -> {
+                                    Text(
+                                        "${list.size} tracker and ad ${if (list.size == 1) "SDK" else "SDKs"} found in the app's code",
+                                        color = Fg,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    list.sortedBy { it.name }.forEach { sdk ->
+                                        Text(
+                                            "· ${sdk.name}  ${sdk.kind.name.lowercase()}",
+                                            color = if (sdk.kind == TrackerInfo.Kind.ADS) AccentSoft else Label2,
+                                            fontSize = 13.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    IosFooter("Built in doesn't mean it runs every time. Unseen blocks what it can see these SDKs trying to reach.")
+                }
+            }
+
             Column {
                 IosSectionHeader("Unseen stopped this app from contacting")
                 IosGroup {
@@ -1274,6 +1312,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
     var blockScams by remember { mutableStateOf(Prefs.blockScams(context)) }
     var blockGambling by remember { mutableStateOf(Prefs.blockGambling(context)) }
     var blockMaker by remember { mutableStateOf(Prefs.blockMakerTracking(context)) }
+    var blockDoh by remember { mutableStateOf(Prefs.blockDoh(context)) }
     var nightOn by remember { mutableStateOf(Prefs.nightOn(context)) }
     var nightStart by remember { mutableStateOf(Prefs.nightStart(context)) }
     var nightEnd by remember { mutableStateOf(Prefs.nightEnd(context)) }
@@ -1470,6 +1509,15 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     Text(tr("Your safety score and one-tap fixes", "আপনার নিরাপত্তা স্কোর আর এক চাপে সমাধান"), color = Label2, fontSize = 12.sp)
                 }
                 IosHairline()
+                IosRow(onClick = { onOpenPage("permissions") }, trailing = { Chevron() }) {
+                    Text(tr("Permission clean-up", "অনুমতি পরিষ্কার"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        tr("Apps holding camera, location or contacts you don't use", "যে অ্যাপ ব্যবহার করেন না কিন্তু ক্যামেরা, লোকেশন বা কন্টাক্টের অনুমতি রেখেছে"),
+                        color = Label2,
+                        fontSize = 12.sp,
+                    )
+                }
+                IosHairline()
                 IosRow(onClick = { onOpenPage("aware") }, trailing = { Chevron() }) {
                     Text(tr("Stay safe"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(tr("Short tips on common scams in Bangladesh", "বাংলাদেশের সাধারণ প্রতারণা নিয়ে ছোট পরামর্শ"), color = Label2, fontSize = 12.sp)
@@ -1498,6 +1546,22 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                         color = Label2,
                         fontSize = 12.sp,
                     )
+                }
+            }
+        }
+
+        // Going around Unseen
+        Column {
+            IosGroup {
+                IosSwitchRow(
+                    tr("Stop apps going around Unseen", "অ্যাপকে Unseen এড়াতে দেবে না"),
+                    tr(
+                        "Some apps use their own private DNS server (DNS-over-HTTPS) so nothing gets blocked. This turns those servers away and they fall back to normal lookups.",
+                        "কিছু অ্যাপ নিজস্ব গোপন DNS সার্ভার ব্যবহার করে যাতে কিছুই আটকানো না যায়। এটা সেই সার্ভারগুলো বন্ধ করে, তখন অ্যাপ সাধারণ পথে ফিরে আসে।",
+                    ),
+                    blockDoh,
+                ) { on ->
+                    toggle(on, "Private DNS bypass blocking") { Prefs.setBlockDoh(context, it); blockDoh = it }
                 }
             }
         }
@@ -1980,7 +2044,7 @@ private fun minutesSinceMidnight(): Int {
 }
 
 @Composable
-private fun Chevron() {
+internal fun Chevron() {
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = Label3, modifier = Modifier.size(14.dp))
 }
 

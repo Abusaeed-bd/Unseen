@@ -76,6 +76,30 @@ object Blocklist {
     /** The phone maker's own trackers (downloaded for this phone's brand only). */
     @Volatile private var maker = empty
     @Volatile private var makerOn = true
+    @Volatile private var dohOn = true
+
+    /**
+     * Public DNS-over-HTTPS servers. Chrome, some games and "secure DNS" settings use these
+     * to look up names privately, which also skips Unseen. Only names are listed: a server
+     * reached by a bare IP address can't be stopped this way.
+     */
+    private val DOH_HOSTS = setOf(
+        "dns.google", "dns.google.com", "dns64.dns.google",
+        "cloudflare-dns.com", "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com", "one.one.one.one",
+        "security.cloudflare-dns.com", "family.cloudflare-dns.com",
+        "dns.quad9.net", "dns9.quad9.net", "dns10.quad9.net", "dns11.quad9.net",
+        "doh.opendns.com", "doh.familyshield.opendns.com",
+        "dns.adguard.com", "dns.adguard-dns.com", "unfiltered.adguard-dns.com", "family.adguard-dns.com",
+        "dns.nextdns.io", "doh.cleanbrowsing.org", "doh.dns.sb", "dns.alidns.com", "doh.pub", "dns.controld.com",
+        "freedns.controld.com", "doh.mullvad.net", "dns.mullvad.net", "base.dns.mullvad.net",
+    )
+
+    /** True for a DoH server name when "stop apps going around Unseen" is on. */
+    fun isDohBypass(name: String): Boolean {
+        if (!dohOn) return false
+        val n = name.lowercase().trimEnd('.')
+        return n in DOH_HOSTS || DOH_HOSTS.any { n.endsWith(".$it") }
+    }
     @Volatile private var allowed: Set<String> = emptySet()
 
     /** Unseen's own scam list, shipped in the app: sites seen in scams in Bangladesh. */
@@ -191,6 +215,7 @@ object Blocklist {
         scamsOn = Prefs.blockScams(context)
         gamblingOn = Prefs.blockGambling(context)
         makerOn = Prefs.blockMakerTracking(context)
+        dohOn = Prefs.blockDoh(context)
         allowed = Prefs.allowedDomains(context)
     }
 

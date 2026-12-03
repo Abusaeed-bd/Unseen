@@ -26,6 +26,8 @@ import androidx.core.content.ContextCompat
 import io.github.abusaeedbd.unseen.R
 import io.github.abusaeedbd.unseen.data.AppNames
 import io.github.abusaeedbd.unseen.data.EventLog
+import io.github.abusaeedbd.unseen.data.AppScanner
+import io.github.abusaeedbd.unseen.data.TrackerInfo
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.SetupHelp
 import io.github.abusaeedbd.unseen.data.Stats
@@ -79,6 +81,7 @@ class UnseenVpnService : VpnService() {
         private const val NOTIFICATION_SCAM = 3
         private const val NOTIFICATION_STOPPED_BY_PHONE = 4
         private const val NOTIFICATION_UNUSUAL_BASE = 1000
+        private const val NOTIFICATION_NEW_APP_BASE = 6000
 
         /** A gap longer than this between "still running" marks means the phone stopped Unseen. */
         private const val STOPPED_GAP_MS = 3 * 60_000L
@@ -103,6 +106,14 @@ class UnseenVpnService : VpnService() {
         val alwaysOn: StateFlow<Boolean> = _alwaysOn.asStateFlow()
         private val _lockdown = MutableStateFlow(false)
         val lockdown: StateFlow<Boolean> = _lockdown.asStateFlow()
+
+        /** The running service, so the app can re-read Always-on when the user comes back from Settings. */
+        @Volatile private var running: UnseenVpnService? = null
+
+        /** Re-reads Always-on and lockdown now (they can change in Android settings at any time). */
+        fun refreshAlwaysOn() {
+            running?.readAlwaysOn()
+        }
 
         /** Starts protection, or re-applies settings (paused apps) if it is already on. */
         fun start(context: Context) {
@@ -167,6 +178,7 @@ class UnseenVpnService : VpnService() {
         override fun run() {
             val now = System.currentTimeMillis()
             Prefs.setLastAlive(this@UnseenVpnService, now)
+            readAlwaysOn()
             val since = if (lastBeatAt == 0L) HEARTBEAT_MS else (now - lastBeatAt).coerceIn(0L, MAX_GAP_MS)
             lastBeatAt = now
             if (_state.value == Protection.ON) {
@@ -242,7 +254,88 @@ class UnseenVpnService : VpnService() {
         shutDown()
     }
 
+    private fun readAlwaysOn() {
+        try {
+            _alwaysOn.value = isAlwaysOn
+            _lockdown.value = isLockdownEnabled
+        } catch (e: Exception) {
+            // Some phones don't answer; keep the last value.
+        }
+    }
+
+    /** Scans each newly installed app for tracker SDKs and says what it found. */
+    private var installWatcher: android.content.BroadcastReceiver? = null
+
+    private fun registerInstallWatcher() {
+        if (installWatcher != null) return
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return // updates, not new installs
+                val pkg = intent.data?.schemeSpecificPart ?: return
+                workers.execute {
+                    try {
+                        reportNewApp(pkg)
+                    } catch (e: Exception) {
+                        android.util.Log.w("Unseen", "Could not scan $pkg", e)
+                    }
+                }
+            }
+        }
+        val filter = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
+        try {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            installWatcher = receiver
+        } catch (e: Exception) {
+            android.util.Log.w("Unseen", "Install watcher not registered", e)
+        }
+    }
+
+    private fun reportNewApp(pkg: String) {
+        if (pkg == packageName) return
+        val sdks = AppScanner.scan(this, pkg)
+        val name = AppNames.label(this, pkg)
+        val bn = Prefs.language(this) == "bn"
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        alertChannel(nm)
+        val title: String
+        val text: String
+        if (sdks.isEmpty()) {
+            title = if (bn) "$name: কোনো পরিচিত ট্র্যাকার পাওয়া যায়নি" else "$name: no known trackers found"
+            text = if (bn) "নতুন অ্যাপটার ভেতরে Unseen পরিচিত কোনো ট্র্যাকার বা বিজ্ঞাপন SDK পায়নি।"
+            else "Unseen looked inside the new app and found no known tracker or ad SDKs."
+        } else {
+            val ads = sdks.count { it.kind == TrackerInfo.Kind.ADS }
+            val list = sdks.joinToString(", ") { it.name }
+            title = if (bn) "$name-এর ভেতরে ${sdks.size}টা ট্র্যাকার/বিজ্ঞাপন SDK" else "$name has ${sdks.size} tracker and ad SDKs built in"
+            text = (if (bn) "পাওয়া গেছে: $list। " else "Found: $list. ") +
+                (if (bn) "Unseen চালু থাকলে এগুলোর বেশিরভাগ আটকানো হবে।" else "Unseen blocks most of them while it's on.") +
+                (if (ads >= 3) (if (bn) " অনেক বিজ্ঞাপন নেটওয়ার্ক আছে।" else " Lots of ad networks.") else "")
+        }
+        val open = PendingIntent.getActivity(
+            this, 6,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = Notification.Builder(this, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_unseen)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(NOTIFICATION_NEW_APP_BASE + (pkg.hashCode() and 0xFFF), n)
+        } catch (e: SecurityException) { }
+        EventLog.add(this, "New app $name: ${if (sdks.isEmpty()) "no known trackers" else "${sdks.size} tracker/ad SDKs"}")
+    }
+
     override fun onDestroy() {
+        installWatcher?.let {
+            try { unregisterReceiver(it) } catch (e: Exception) { }
+        }
+        installWatcher = null
+        if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
         // A normal stop: don't let the next start think the phone stopped Unseen.
         if (!Prefs.wantOn(this)) Prefs.setLastAlive(this, 0L)
@@ -337,8 +430,9 @@ class UnseenVpnService : VpnService() {
         } catch (e: IOException) {
             // ignore
         }
-        _alwaysOn.value = isAlwaysOn
-        _lockdown.value = isLockdownEnabled
+        running = this
+        registerInstallWatcher()
+        readAlwaysOn()
         setState(Protection.ON)
         return true
     }
@@ -519,6 +613,13 @@ class UnseenVpnService : VpnService() {
     private fun handleQuery(packet: IpUdpPacket.Udp, query: ByteArray, output: FileOutputStream) {
         val question = DnsMessage.parseQuery(query) ?: return
         try {
+            // Apps that look up a private DNS-over-HTTPS server would send every later lookup
+            // around Unseen. Saying "no such server" makes them fall back to normal DNS.
+            if (Blocklist.isDohBypass(question.name)) {
+                reply(packet, DnsMessage.blockedResponse(query, question), output)
+                Stats.recordDohBlocked()
+                return
+            }
             val category = Blocklist.classify(question.name)
             if (category != null) {
                 // Find the app first: once it gets the answer it closes its socket and

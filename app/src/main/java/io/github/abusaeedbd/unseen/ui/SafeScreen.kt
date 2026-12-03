@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.ListUpdater
+import io.github.abusaeedbd.unseen.data.LookAlike
+import io.github.abusaeedbd.unseen.data.PermissionAudit
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.SafetyScore
 import io.github.abusaeedbd.unseen.data.SecurityCheck
@@ -57,11 +59,24 @@ fun rememberSafetyChecks(refresh: Int): List<SafetyScore.Check>? {
     val context = LocalContext.current
     val state by UnseenVpnService.state.collectAsStateWithLifecycle()
     val alwaysOn by UnseenVpnService.alwaysOn.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { UnseenVpnService.refreshAlwaysOn() }
     val lastUpdated by ListUpdater.lastUpdated.collectAsStateWithLifecycle()
     var risky by remember { mutableStateOf<Int?>(null) }
+    var fakes by remember { mutableStateOf(0) }
+    var stale by remember { mutableStateOf<Int?>(0) }
     LaunchedEffect(refresh) {
-        risky = withContext(Dispatchers.IO) {
-            try {
+        withContext(Dispatchers.IO) {
+            fakes = try {
+                LookAlike.run(context).count { it.level != LookAlike.Level.UNKNOWN_SAME_NAME }
+            } catch (e: Exception) {
+                0
+            }
+            stale = try {
+                if (PermissionAudit.hasUsageAccess(context)) PermissionAudit.run(context).count { it.unusedLong } else null
+            } catch (e: Exception) {
+                0
+            }
+            risky = try {
                 SecurityCheck.run(context).count { it.risk == SecurityCheck.Risk.HIGH }
             } catch (e: Exception) {
                 0
@@ -85,6 +100,9 @@ fun rememberSafetyChecks(refresh: Int): List<SafetyScore.Check>? {
             riskyApps = r,
             listsAgeDays = ageDays,
             notifications = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false,
+            fakeMoneyApps = fakes,
+            dohBlocked = Prefs.blockDoh(context),
+            staleApps = stale,
         )
     )
 }
@@ -98,14 +116,13 @@ fun SafetyScoreCard(onOpen: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Grouped)
+            .glowCard()
             .clickable(role = Role.Button, onClickLabel = tr("Make my phone safe"), onClick = onOpen)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(tr("Safety score").uppercase(), color = Label2, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
+            Text(tr("Safety score").uppercase(), color = AccentSoft, fontSize = 11.sp, fontFamily = Mono, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(8.dp))
             Text(tr(SafetyScore.level(score)), color = if (score < 40) Danger else Fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
@@ -126,6 +143,7 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
     val hud = LocalHud.current
     var refresh by remember { mutableIntStateOf(0) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        UnseenVpnService.refreshAlwaysOn()
         refresh++
         onPauseOrDispose { }
     }
@@ -160,6 +178,7 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                     Prefs.setBlockAds(context, true)
                     Prefs.setBlockGambling(context, true)
                     Prefs.setBlockMakerTracking(context, true)
+                    Prefs.setBlockDoh(context, true)
                     actions.filtersChanged()
                     if (todo.any { it.fix == SafetyScore.Fix.UPDATE_LISTS }) ListUpdater.updateSoon(context)
                     if (todo.any { it.fix == SafetyScore.Fix.TURN_ON }) actions.turnOn()
@@ -185,6 +204,7 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                                         "ads" -> Prefs.setBlockAds(context, true)
                                         "gambling" -> Prefs.setBlockGambling(context, true)
                                         "maker" -> Prefs.setBlockMakerTracking(context, true)
+                                        "doh" -> Prefs.setBlockDoh(context, true)
                                     }
                                     actions.filtersChanged()
                                     if (check.id == "maker") ListUpdater.updateSoon(context)
@@ -195,6 +215,7 @@ fun SafeScreen(onBack: () -> Unit, actions: ScreenActions, onOpenPage: (String) 
                                 SafetyScore.Fix.APP_LOCK -> actions.setAppLock(true) { refresh++ }
                                 SafetyScore.Fix.PRIVATE_DNS -> actions.openNetworkSettings()
                                 SafetyScore.Fix.SECURITY_CHECK -> onOpenPage("security")
+                                SafetyScore.Fix.PERMISSIONS -> onOpenPage("permissions")
                                 SafetyScore.Fix.UPDATE_LISTS -> {
                                     ListUpdater.updateSoon(context)
                                     hud(tr("Updating lists", "তালিকা হালনাগাদ হচ্ছে"))

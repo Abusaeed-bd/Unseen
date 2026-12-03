@@ -122,6 +122,7 @@ class SafetyScoreTest {
         protectionOn = all, alwaysOn = all, batteryFree = all, scams = all, ads = all, gambling = all,
         makerListExists = true, maker = all, appLock = all, privateDnsStrict = !all, riskyApps = if (all) 0 else 2,
         listsAgeDays = if (all) 0 else null, notifications = all,
+        fakeMoneyApps = if (all) 0 else 1, dohBlocked = all, staleApps = if (all) 0 else 3,
     )
 
     @org.junit.Test
@@ -142,7 +143,46 @@ class SafetyScoreTest {
     }
 
     @org.junit.Test
-    fun protectionOffAloneCosts20() {
-        org.junit.Assert.assertEquals(80, SafetyScore.score(SafetyScore.checks(inputs(true).copy(protectionOn = false))))
+    fun protectionOffCostsMost() {
+        val score = SafetyScore.score(SafetyScore.checks(inputs(true).copy(protectionOn = false)))
+        org.junit.Assert.assertEquals(84, score) // 20 of 125
+    }
+}
+
+class LookAlikeTest {
+    @org.junit.Test
+    fun realBkashFromStoreIsFine() {
+        org.junit.Assert.assertNull(LookAlike.judge("com.bKash.customerapp", "bKash", fromStore = true, isSystem = false))
+    }
+
+    @org.junit.Test
+    fun bkashNamedSideloadIsFake() {
+        val f = LookAlike.judge("com.bkash.update.free", "bKash Update", fromStore = false, isSystem = false)
+        org.junit.Assert.assertEquals(LookAlike.Level.FAKE_LIKELY, f?.level)
+    }
+
+    @org.junit.Test
+    fun realPackageSideloadedIsFlagged() {
+        val f = LookAlike.judge("com.konasl.nagad", "Nagad", fromStore = false, isSystem = false)
+        org.junit.Assert.assertEquals(LookAlike.Level.NOT_FROM_STORE, f?.level)
+    }
+
+    @org.junit.Test
+    fun unrelatedAppIgnored() {
+        org.junit.Assert.assertNull(LookAlike.judge("com.spotify.music", "Spotify", fromStore = false, isSystem = false))
+    }
+}
+
+class AppScannerTest {
+    @org.junit.Test
+    fun findsSdkNamesInDexBytes() {
+        val fake = "xxLcom/appsflyer/AppsFlyerLib;yyLcom/unity3d/ads/UnityAds;zz".toByteArray()
+        val names = AppScanner.findIn(fake).map { it.name }.toSet()
+        org.junit.Assert.assertEquals(setOf("AppsFlyer", "Unity Ads"), names)
+    }
+
+    @org.junit.Test
+    fun cleanCodeFindsNothing() {
+        org.junit.Assert.assertTrue(AppScanner.findIn("Lcom/example/MyApp;".toByteArray()).isEmpty())
     }
 }

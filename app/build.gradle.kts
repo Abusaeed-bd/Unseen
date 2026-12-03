@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.abusaeedbd.unseen"
         minSdk = 29 // Android 10: needed to see which app made each request
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.4.0"
+        versionCode = 14
+        versionName = "0.4.2"
     }
 
     // Release signing comes from environment variables (GitHub Secrets on the release
@@ -64,6 +64,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // Frosted-glass blur behind the tab bar (Apache-2.0). 1.1.1 matches Compose 1.7 + Kotlin 2.0.21.
     implementation("dev.chrisbanes.haze:haze:1.1.1")
+    // QR scanning for "Check a link" (Apache-2.0); only the camera preview, no network.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
 }

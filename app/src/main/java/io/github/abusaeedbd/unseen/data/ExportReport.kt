@@ -83,6 +83,8 @@ object ExportReport {
                 put("apps", JSONArray(Prefs.nightApps(context).sorted().map { appJson(context, it) }))
             })
             put("unusualAlerts", Prefs.alertsOn(context))
+            put("blockDohBypass", Prefs.blockDoh(context))
+            put("usageAccess", PermissionAudit.hasUsageAccess(context))
         })
         report.put("keepRunning", JSONObject().apply {
             put("brand", SetupHelp.brand().name)
@@ -118,6 +120,7 @@ object ExportReport {
                         put("protectedMinutes", extra.protectedMinutes)
                         put("unattributed", extra.unattributed)
                         put("creditedAsProbably", extra.guessed)
+                        put("privateDnsLookupsStopped", extra.dohBlocked)
                     }
                     snap.hours[date]?.let { put("perHour", JSONArray(it)) }
                 })

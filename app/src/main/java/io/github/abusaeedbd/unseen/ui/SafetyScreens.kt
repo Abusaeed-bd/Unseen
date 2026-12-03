@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.abusaeedbd.unseen.data.LinkChecker
+import io.github.abusaeedbd.unseen.data.LookAlike
+import io.github.abusaeedbd.unseen.data.PermissionAudit
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.Savings
 import io.github.abusaeedbd.unseen.data.SecurityCheck
@@ -429,14 +435,68 @@ fun LinkCheckPanel(initialText: String = "") {
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             singleLine = false,
         )
+        val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+            result.contents?.let { scanned ->
+                text = scanned
+                verdict = null
+                runCheck()
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton("Paste", {
                 clipboard.getText()?.text?.let { text = it; verdict = null }
+            }, background = Elevated, bordered = false)
+            PillButton("Scan QR", {
+                scanner.launch(
+                    ScanOptions()
+                        .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        .setPrompt("Point at a QR code. Unseen checks the link and never opens it.")
+                        .setBeepEnabled(false)
+                        .setOrientationLocked(false)
+                )
             }, background = Elevated, bordered = false)
             PillButton("Check link", { runCheck() }, background = Accent, textColor = Color.White, bordered = false)
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = AccentSoft, strokeWidth = 2.dp)
         }
         verdict?.let { VerdictCard(it) }
+        playStoreId(text)?.let { id -> TrackersBeforeInstall(id) }
+    }
+}
+
+/** The app id in a Play Store link, e.g. com.example.app, or null. */
+internal fun playStoreId(text: String): String? =
+    Regex("""play\.google\.com/store/apps/details\?(?:[^\s]*&)?id=([A-Za-z0-9_.]+)""").find(text)?.groupValues?.get(1)
+
+/**
+ * For a Play Store link: open Exodus Privacy's public report, which lists the trackers
+ * found inside that app, so you can decide before installing. Only the app id leaves the phone,
+ * and only when you tap.
+ */
+@Composable
+private fun TrackersBeforeInstall(appId: String) {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Grouped)
+            .padding(16.dp)
+    ) {
+        Text("Thinking of installing this app?", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "See which trackers are inside $appId before you install it. Opens Exodus Privacy's public report in your browser.",
+            color = Label2,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        PillButton("See trackers in this app", {
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://reports.exodus-privacy.eu.org/en/reports/$appId/latest/"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) { }
+        }, background = Elevated, bordered = false)
     }
 }
 
@@ -501,12 +561,136 @@ fun LinkCheckScreen(onBack: () -> Unit) {
 // ================================================================ security check
 
 @Composable
+private fun LookAlikeCard(f: LookAlike.Finding, actions: ScreenActions) {
+    val danger = f.level != LookAlike.Level.UNKNOWN_SAME_NAME
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Grouped)
+            .border(if (danger) 1.dp else 0.dp, if (danger) IosRed else Color.Transparent, RoundedCornerShape(24.dp))
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(f.packageName, 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(f.label, color = Fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(f.packageName, color = Label3, fontSize = 11.sp, fontFamily = Mono)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(f.reason, color = if (danger) IosRed else Label2, fontSize = 13.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(10.dp))
+        PillButton(if (danger) "Open app info to uninstall" else "Open app info", { actions.openAppInfo(f.packageName) }, background = Elevated, bordered = false)
+    }
+}
+
+/** Apps holding camera, microphone, location, contacts, SMS or call log, unused ones first. */
+@Composable
+fun PermissionsScreen(onBack: () -> Unit, actions: ScreenActions) {
+    val context = LocalContext.current
+    var apps by remember { mutableStateOf<List<PermissionAudit.AppPermissions>?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var usage by remember { mutableStateOf(PermissionAudit.hasUsageAccess(context)) }
+    LaunchedEffect(refresh) {
+        usage = PermissionAudit.hasUsageAccess(context)
+        apps = withContext(Dispatchers.IO) { PermissionAudit.run(context) }
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(IosBlack)) {
+        NavBar("Permission clean-up", onBack)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Apps keep camera, microphone, location and contacts permission even when you stop using them. " +
+                    "Take back what an app doesn't need: tap it, then Permissions.",
+                color = Label2,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            if (!usage) {
+                IosGroup {
+                    IosRow(onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) { }
+                    }, trailing = { Chevron() }) {
+                        Text("Show which apps you don't use", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Allow Usage access for Unseen. It only reads when you last opened each app, on this phone.",
+                            color = Label2,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+            val list = apps
+            if (list == null) {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Accent)
+                }
+            } else {
+                val stale = list.filter { it.unusedLong }
+                if (stale.isNotEmpty()) {
+                    IosSectionHeader("Not opened in ${PermissionAudit.UNUSED_DAYS}+ days")
+                    PermissionGroup(stale, actions)
+                }
+                val rest = list.filter { !it.unusedLong }
+                if (rest.isNotEmpty()) {
+                    IosSectionHeader(if (stale.isEmpty()) "Apps with these permissions" else "Apps you use")
+                    PermissionGroup(rest, actions)
+                }
+                if (list.isEmpty()) Text("No installed app holds these permissions.", color = Label2, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionGroup(list: List<PermissionAudit.AppPermissions>, actions: ScreenActions) {
+    IosGroup {
+        list.forEachIndexed { index, app ->
+            if (index > 0) IosHairline()
+            IosRow(onClick = { actions.openAppInfo(app.packageName) }, trailing = { Chevron() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(app.packageName, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(app.label, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            app.granted.joinToString(" · ") { it.title } +
+                                (app.daysUnused?.let { if (it >= PermissionAudit.UNUSED_DAYS) " · unused $it days" else "" } ?: ""),
+                            color = if (app.unusedLong) IosRed else Label2,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SecurityCheckScreen(onBack: () -> Unit, actions: ScreenActions) {
     val context = LocalContext.current
     var findings by remember { mutableStateOf<List<SecurityCheck.Finding>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var fakes by remember { mutableStateOf<List<LookAlike.Finding>>(emptyList()) }
     LaunchedEffect(refresh) {
         findings = withContext(Dispatchers.IO) { SecurityCheck.run(context) }
+        fakes = withContext(Dispatchers.IO) { LookAlike.run(context) }
     }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         refresh++
@@ -558,6 +742,10 @@ fun SecurityCheckScreen(onBack: () -> Unit, actions: ScreenActions) {
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+                if (fakes.isNotEmpty()) {
+                    IosSectionHeader("Look-alike money apps")
+                    fakes.forEach { LookAlikeCard(it, actions) }
                 }
                 val needsLook = list.filter { it.risk != SecurityCheck.Risk.OK }
                 val known = list.filter { it.risk == SecurityCheck.Risk.OK }

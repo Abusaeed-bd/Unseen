@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Asks Android once to stop putting Unseen to sleep, which turns protection off. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Optional, user grants it in Settings → Usage access: shows which apps you haven't opened
+         for a long time but still hold camera, location or contacts permission. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Needed to name every app that contacts a tracker, including ones without an icon.
          Google Play restricts this permission: review before any Play release. -->

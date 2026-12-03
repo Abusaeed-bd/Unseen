@@ -72,6 +72,7 @@ object Stats {
 
     /** Repeats of the same app + server within this time count once. */
     const val UNUSUAL_MIN = 40
+    const val UNUSUAL_HISTORY_DAYS = 3
     const val REPEAT_WINDOW_MS = 60_000L
 
     /** Per-day numbers that are not shown as "blocked" but help explain the day. */
@@ -80,6 +81,7 @@ object Stats {
         val protectedMinutes: Int = 0,  // minutes protection was actually running
         val unattributed: Int = 0,      // blocked requests whose app Android didn't name
         val guessed: Int = 0,           // of those, how many were credited as "probably" an app
+        val dohBlocked: Int = 0,        // lookups of private DNS servers that would go around Unseen
     )
 
     private lateinit var prefs: SharedPreferences
@@ -138,7 +140,7 @@ object Stats {
         }
         prefs.getString(KEY_EXTRA, "")!!.lines().forEach { line ->
             val p = line.split('\t')
-            if (p.size == 5) extras[p[0]] = Extra(n(p[1]), n(p[2]), n(p[3]), n(p[4]))
+            if (p.size >= 5) extras[p[0]] = Extra(n(p[1]), n(p[2]), n(p[3]), n(p[4]), if (p.size >= 6) n(p[5]) else 0)
         }
         publish()
     }
@@ -186,9 +188,13 @@ object Stats {
         val today = LocalDate.now()
         val count = apps[today.toString()]?.get(appKey) ?: return null
         if (count < UNUSUAL_MIN) return null
-        val past = (1..7).mapNotNull { apps[today.minusDays(it.toLong()).toString()]?.get(appKey) }
-        if (past.isEmpty()) return if (count >= UNUSUAL_MIN * 2) count else null
-        val average = past.sum().toDouble() / 7.0
+        // Only days Unseen was actually running count as history. Until there are
+        // UNUSUAL_HISTORY_DAYS of them, nothing is "unusual" yet: every app looks new.
+        val history = (1..7).map { today.minusDays(it.toLong()).toString() }.filter { it in days }
+        if (history.size < UNUSUAL_HISTORY_DAYS) return null
+        val past = history.map { apps[it]?.get(appKey) ?: 0 }
+        val average = past.sum().toDouble() / history.size
+        if (average < 1.0) return if (count >= UNUSUAL_MIN * 2) count else null
         return if (count >= average * 4) count else null
     }
 
@@ -214,6 +220,15 @@ object Stats {
         }
         add(todayKey(), forToday)
         add(LocalDate.now().minusDays(1).toString(), forYesterday)
+        scheduleSave()
+    }
+
+    /** A private DNS server lookup was refused (not counted as a tracker). */
+    @Synchronized
+    fun recordDohBlocked() {
+        val day = todayKey()
+        val extra = extras[day] ?: Extra()
+        extras[day] = extra.copy(dohBlocked = extra.dohBlocked + 1)
         scheduleSave()
     }
 
@@ -327,7 +342,7 @@ object Stats {
                 h.indices.filter { h[it] > 0 }.joinToString("\n") { hour -> "$d\t$hour\t${h[hour]}" }
             })
             .putString(KEY_EXTRA, extras.entries.joinToString("\n") { (d, e) ->
-                "$d\t${e.attempts}\t${e.protectedMinutes}\t${e.unattributed}\t${e.guessed}"
+                "$d\t${e.attempts}\t${e.protectedMinutes}\t${e.unattributed}\t${e.guessed}\t${e.dohBlocked}"
             })
             .apply()
     }

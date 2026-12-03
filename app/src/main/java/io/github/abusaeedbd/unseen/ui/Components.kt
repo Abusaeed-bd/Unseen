@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -408,4 +409,29 @@ fun HudPill(message: String?, modifier: Modifier = Modifier) {
             Text(last, color = Fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+/**
+ * The weekly share card's look, for Overview's big cards: dark card, a soft violet glow from
+ * the top-right corner and a faint violet edge. In light mode the glow is a pale lavender.
+ */
+@Composable
+fun Modifier.glowCard(corner: Dp = 28.dp): Modifier {
+    val shape = RoundedCornerShape(corner)
+    val base = Grouped
+    val glow = Accent.copy(alpha = if (Appearance.dark) 0.34f else 0.18f)
+    val edge = Accent.copy(alpha = if (Appearance.dark) 0.22f else 0.16f)
+    return this
+        .clip(shape)
+        .background(base)
+        .drawBehind {
+            drawRect(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    colors = listOf(glow, Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                    radius = size.maxDimension * 0.95f,
+                )
+            )
+        }
+        .border(1.dp, edge, shape)
 }
