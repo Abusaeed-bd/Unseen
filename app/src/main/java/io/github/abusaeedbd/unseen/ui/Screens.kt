@@ -1,5 +1,14 @@
 package io.github.abusaeedbd.unseen.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.horizontalScroll
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -215,7 +224,7 @@ fun UnseenScreen(actions: ScreenActions) {
 }
 
 /** Room left under scrolling tab screens so the floating bar never hides the last row. */
-private val TabBarSpace = 112.dp
+private val TabBarSpace = 92.dp
 
 /** Floating frosted-glass tab bar: icons only, the open tab sits in a violet circle. */
 @Composable
@@ -223,8 +232,8 @@ private fun TabBar(current: Tab, hazeState: HazeState, modifier: Modifier = Modi
     val shape = RoundedCornerShape(50)
     Row(
         modifier
-            .padding(bottom = 16.dp)
-            .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .padding(bottom = 12.dp)
+            .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .hazeChild(
                 state = hazeState,
@@ -237,15 +246,15 @@ private fun TabBar(current: Tab, hazeState: HazeState, modifier: Modifier = Modi
                 ),
             )
             .border(0.75.dp, GlassEdge, shape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Tab.entries.forEach { item ->
             val active = item == current
             Box(
                 Modifier
-                    .size(64.dp)
+                    .size(width = 56.dp, height = 44.dp)
                     .clip(CircleShape)
                     .background(if (active) Accent else Color.Transparent)
                     .clickable(role = Role.Tab, onClickLabel = item.title) { onSelect(item) },
@@ -255,7 +264,7 @@ private fun TabBar(current: Tab, hazeState: HazeState, modifier: Modifier = Modi
                     painterResource(item.icon),
                     contentDescription = item.title,
                     tint = if (active) Color.White else Fg,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(21.dp),
                 )
             }
         }
@@ -421,6 +430,16 @@ private fun HomeScreen(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
+            }
+            // Shortcuts to the tools people use most, so they don't have to dig in Settings.
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QuickChip(tr("Security check")) { onOpenPage("security") }
+                QuickChip(tr("Permissions", "অনুমতি")) { onOpenPage("permissions") }
+                QuickChip(tr("Stay safe")) { onOpenPage("aware") }
+                QuickChip(tr("Data pack", "ডেটা প্যাক"), onClick = onSetDataPack)
             }
         }
 
@@ -609,12 +628,48 @@ private fun TopAppRow(pkg: String, count: Int, subtitle: String?, onClick: () ->
 @Composable
 private fun ProtectionPill(state: Protection, countdown: String?, onClick: () -> Unit) {
     val on = state == Protection.ON
+    val background by animateColorAsState(if (on) Accent else Grouped, tween(450), label = "pill")
+    val motion = rememberInfiniteTransition(label = "pill-motion")
+    // A soft light sweeping across the pill every few seconds while protection is on.
+    val sweep by motion.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(tween(2600, delayMillis = 1800, easing = LinearEasing)),
+        label = "sweep",
+    )
+    // The ghost floats a little, and a ring breathes out from it.
+    val float by motion.animateFloat(
+        initialValue = -2.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "float",
+    )
+    val ring by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+        label = "ring",
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .height(84.dp)
             .clip(RoundedCornerShape(42.dp))
-            .background(if (on) Accent else Grouped)
+            .background(background)
+            .drawWithContent {
+                drawContent()
+                if (on) {
+                    val x = size.width * sweep
+                    val band = size.width * 0.28f
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent),
+                            start = androidx.compose.ui.geometry.Offset(x - band, 0f),
+                            end = androidx.compose.ui.geometry.Offset(x + band, size.height),
+                        )
+                    )
+                }
+            }
             .clickable(
                 role = Role.Button,
                 onClickLabel = when (state) {
@@ -627,31 +682,55 @@ private fun ProtectionPill(state: Protection, countdown: String?, onClick: () ->
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(if (on) Color.White else Elevated),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painterResource(if (on) R.drawable.ic_pill_ghost_on else R.drawable.ic_brand_ghost_plain),
-                contentDescription = null,
-                modifier = Modifier.size(34.dp).alpha(if (on) 1f else 0.6f),
-            )
+        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+            if (on) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .graphicsLayer {
+                            scaleX = 1f + ring * 0.28f
+                            scaleY = 1f + ring * 0.28f
+                            alpha = (1f - ring) * 0.55f
+                        }
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+            Box(
+                Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(if (on) Color.White else Elevated),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painterResource(if (on) R.drawable.ic_pill_ghost_on else R.drawable.ic_brand_ghost_plain),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer { translationY = if (on) float * density else 0f }
+                        .alpha(if (on) 1f else 0.6f),
+                )
+            }
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                when (state) {
-                    Protection.ON -> tr("Protected")
-                    Protection.PAUSED -> tr("Paused · ${countdown ?: ""}", "বিরতি · ${countdown ?: ""}")
-                    Protection.OFF -> tr("Not protected")
-                },
-                color = if (on) Color.White else Fg,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
+                label = "pill-title",
+            ) { s ->
+                Text(
+                    when (s) {
+                        Protection.ON -> tr("Protected")
+                        Protection.PAUSED -> tr("Paused · ${countdown ?: ""}", "বিরতি · ${countdown ?: ""}")
+                        Protection.OFF -> tr("Not protected")
+                    },
+                    color = if (s == Protection.ON) Color.White else Fg,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 when (state) {
                     Protection.ON -> tr("Tap to turn off")
@@ -664,6 +743,20 @@ private fun ProtectionPill(state: Protection, countdown: String?, onClick: () ->
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun QuickChip(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Grouped)
+            .border(0.75.dp, Hairline, RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Text(text, color = Fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1298,6 +1391,8 @@ internal fun NavBar(title: String, onBack: () -> Unit) {
 @Composable
 private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit, onSetDataPack: () -> Unit) {
     val context = LocalContext.current
+    var section by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = section != null) { section = null }
     val auth = LocalAuth.current
     val hud = LocalHud.current
     val scope = rememberCoroutineScope()
@@ -1340,10 +1435,63 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = TabBarSpace),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        DotText("SETTINGS", dot = 5.dp, modifier = Modifier.padding(start = 8.dp, top = 24.dp))
+        if (section == null) {
+            DotText("SETTINGS", dot = 5.dp, modifier = Modifier.padding(start = 8.dp, top = 24.dp))
+            IosGroup {
+                SettingsMenuRow(
+                    tr("Blocking", "আটকানো"),
+                    tr("Trackers, ads, scams, gambling, allowed sites", "ট্র্যাকার, বিজ্ঞাপন, প্রতারণা, জুয়া, অনুমোদিত সাইট"),
+                ) { section = "block" }
+                IosHairline()
+                SettingsMenuRow(
+                    tr("Protection", "সুরক্ষা"),
+                    tr("App lock, always on, night block, alerts", "অ্যাপ লক, সবসময় চালু, রাতের ব্লক, সতর্কবার্তা"),
+                ) { section = "protect" }
+                IosHairline()
+                SettingsMenuRow(
+                    tr("Safety tools", "নিরাপত্তার টুল"),
+                    tr("Safety score, permissions, tips, security check, links, data pack", "স্কোর, অনুমতি, পরামর্শ, নিরাপত্তা যাচাই, লিংক, ডেটা প্যাক"),
+                ) { section = "tools" }
+                IosHairline()
+                SettingsMenuRow(
+                    tr("Look and language", "চেহারা আর ভাষা"),
+                    tr("Dark, light, English, বাংলা", "ডার্ক, লাইট, English, বাংলা"),
+                ) { section = "look" }
+                IosHairline()
+                SettingsMenuRow(
+                    tr("Activity and your data", "কার্যকলাপ আর আপনার তথ্য"),
+                    tr("What happened, export report, about Unseen", "কী ঘটেছে, রিপোর্ট এক্সপোর্ট, Unseen সম্পর্কে"),
+                ) { section = "data" }
+            }
+        } else {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClickLabel = "Back") { section = null }
+                    .padding(top = 16.dp, end = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_chevron_left), contentDescription = null, tint = AccentSoft, modifier = Modifier.size(22.dp))
+                Text(tr("Settings"), color = AccentSoft, fontSize = 16.sp)
+            }
+            Text(
+                when (section) {
+                    "block" -> tr("Blocking", "আটকানো")
+                    "protect" -> tr("Protection", "সুরক্ষা")
+                    "tools" -> tr("Safety tools", "নিরাপত্তার টুল")
+                    "look" -> tr("Look and language", "চেহারা আর ভাষা")
+                    else -> tr("Activity and your data", "কার্যকলাপ আর আপনার তথ্য")
+                },
+                color = Fg,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = Mono,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
 
         // Appearance
-        Column {
+        if (section == "look") Column {
             IosSectionHeader(tr("Appearance"))
             val labels = mapOf("dark" to "Dark", "light" to "Light", "system" to "Same as phone")
             IosSegmented(
@@ -1357,7 +1505,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Language
-        Column {
+        if (section == "look") Column {
             IosSectionHeader(tr("Language"))
             IosSegmented(
                 options = listOf("English", "বাংলা"),
@@ -1368,7 +1516,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // What to block
-        Column {
+        if (section == "block") Column {
             IosSectionHeader(tr("What to block"))
             IosGroup {
                 IosSwitchRow("Trackers", "Always on. ${Blocklist.sizeOf(Category.TRACKER)} tracker services inside apps.", checked = true, enabled = false) { }
@@ -1385,6 +1533,17 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 IosHairline()
                 IosSwitchRow("Gambling & betting sites", listInfo(Blocklist.sizeOf(Category.GAMBLING), "gambling sites"), blockGambling) { on ->
                     toggle(on, "Gambling blocking") { Prefs.setBlockGambling(context, it); blockGambling = it }
+                }
+                IosHairline()
+                IosSwitchRow(
+                    tr("Stop apps going around Unseen", "অ্যাপকে Unseen এড়াতে দেবে না"),
+                    tr(
+                        "Some apps use their own private DNS server (DNS-over-HTTPS) so nothing gets blocked. This turns those servers away.",
+                        "কিছু অ্যাপ নিজস্ব গোপন DNS সার্ভার ব্যবহার করে যাতে কিছুই আটকানো না যায়। এটা সেই সার্ভারগুলো বন্ধ করে।",
+                    ),
+                    blockDoh,
+                ) { on ->
+                    toggle(on, "Private DNS bypass blocking") { Prefs.setBlockDoh(context, it); blockDoh = it }
                 }
                 if (ListUpdater.makerListName() != null) {
                     IosHairline()
@@ -1438,7 +1597,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Security
-        Column {
+        if (section == "protect") Column {
             IosSectionHeader(tr("Security"))
             IosGroup {
                 IosSwitchRow(
@@ -1501,7 +1660,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Safety tools
-        Column {
+        if (section == "tools") Column {
             IosSectionHeader(tr("Safety tools"))
             IosGroup {
                 IosRow(onClick = { onOpenPage("safe") }, trailing = { Chevron() }) {
@@ -1550,24 +1709,8 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             }
         }
 
-        // Going around Unseen
-        Column {
-            IosGroup {
-                IosSwitchRow(
-                    tr("Stop apps going around Unseen", "অ্যাপকে Unseen এড়াতে দেবে না"),
-                    tr(
-                        "Some apps use their own private DNS server (DNS-over-HTTPS) so nothing gets blocked. This turns those servers away and they fall back to normal lookups.",
-                        "কিছু অ্যাপ নিজস্ব গোপন DNS সার্ভার ব্যবহার করে যাতে কিছুই আটকানো না যায়। এটা সেই সার্ভারগুলো বন্ধ করে, তখন অ্যাপ সাধারণ পথে ফিরে আসে।",
-                    ),
-                    blockDoh,
-                ) { on ->
-                    toggle(on, "Private DNS bypass blocking") { Prefs.setBlockDoh(context, it); blockDoh = it }
-                }
-            }
-        }
-
         // Night block
-        Column {
+        if (section == "protect") Column {
             IosSectionHeader(tr("Night block"))
             IosGroup {
                 IosSwitchRow(
@@ -1609,7 +1752,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Alerts
-        Column {
+        if (section == "protect") Column {
             IosSectionHeader(tr("Alerts"))
             IosGroup {
                 IosSwitchRow(
@@ -1628,7 +1771,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Allowed sites
-        Column {
+        if (section == "block") Column {
             IosSectionHeader(tr("Allowed sites"))
             IosGroup {
                 if (allowed.isEmpty()) {
@@ -1660,7 +1803,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Activity
-        Column {
+        if (section == "data") Column {
             IosSectionHeader(tr("Activity"))
             IosGroup {
                 val shown = events.take(10)
@@ -1688,7 +1831,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // Your data
-        Column {
+        if (section == "data") Column {
             IosSectionHeader(tr("Your data"))
             IosGroup {
                 IosRow(
@@ -1714,7 +1857,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
         }
 
         // About
-        Column {
+        if (section == "data") Column {
             IosSectionHeader(tr("About"))
             IosGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2027,6 +2170,14 @@ private fun dayAndClock(millis: Long): String {
         else -> DateTimeFormatter.ofPattern("d MMM").format(time)
     }
     return "$day ${DateTimeFormatter.ofPattern("h:mm a").format(time)}"
+}
+
+@Composable
+private fun SettingsMenuRow(title: String, subtitle: String, onClick: () -> Unit) {
+    IosRow(onClick = onClick, trailing = { Chevron() }) {
+        Text(title, color = Fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = Label2, fontSize = 12.sp)
+    }
 }
 
 /** "12 AM", "6 AM", "11 PM" from minutes after midnight. */

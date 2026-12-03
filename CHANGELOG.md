@@ -4,6 +4,15 @@
 
 Includes everything from the unreleased 0.4.1 below.
 
+**Easier to use**
+- Settings is now a short menu of five groups (Blocking, Protection, Safety tools, Look and
+  language, Activity and your data); each opens its own page.
+- Overview has shortcut chips under the protection pill: Security check, Permissions,
+  Stay safe, Data pack.
+- Smaller floating tab bar.
+- The protection pill moves: a soft light sweeps across it while you're protected, the ghost
+  floats and a ring breathes out from it; colours fade between on, paused and off.
+
 **New safety tools**
 - **Look-alike money apps**: Security check now lists apps that call themselves bKash, Nagad,
   Rocket or a bank but aren't the official app, and official ones that weren't installed from
@@ -19,6 +28,8 @@ Includes everything from the unreleased 0.4.1 below.
 - **Scan QR** in Check a link: checks the link in a QR code without opening it.
 - **Before you install**: share a Play Store link to Unseen to open Exodus Privacy's public
   report of the trackers inside that app.
+- Test APKs from Actions → Build APK are now signed with the release key, so they install
+  as an update and keep your history and settings.
 - Safety score: three new checks (fake money apps, private DNS bypass, forgotten apps with
   permissions).
 
