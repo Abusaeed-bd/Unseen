@@ -32,6 +32,32 @@ object LinkChecker {
     private val CASINO_CRYPTO = listOf("casino", "betting", "crypto", "usdt", "bitcoin", "btc", "invest", "trading")
     private val BRANDS = listOf("bkash", "nagad", "facebook", "paypal", "binance", "grameenphone", "banglalink")
 
+    /**
+     * Words that look like a web address but are code or file names, which chat apps, AI replies
+     * and work messages are full of: app packages (com.bkash.customerapp, app.revanced.android.youtube)
+     * and files (Blocklist.kt, report.json, Unseen-v0.6.1-changed.zip). Only skipped when written
+     * without http:// or www., so a real link is still checked.
+     */
+    private val PACKAGE_STARTS = setOf("com", "org", "net", "io", "app", "dev", "android", "androidx", "java", "kotlin", "me")
+    private val FILE_ENDINGS = setOf(
+        "kt", "kts", "java", "json", "xml", "gradle", "md", "txt", "csv", "py", "js", "ts", "html", "css",
+        "png", "jpg", "jpeg", "gif", "svg", "pdf", "zip", "apk", "jks", "yml", "yaml", "sh", "mov", "mp4", "docx", "xlsx",
+    )
+
+    fun looksLikeCodeOrFile(url: String, host: String): Boolean {
+        val lower = url.lowercase()
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("www.")) return false
+        val labels = host.split('.')
+        return labels.size >= 3 && labels.first() in PACKAGE_STARTS || labels.last() in FILE_ENDINGS
+    }
+
+    /** Every link in [text] (up to [max]), with its host. */
+    fun allLinks(text: String, max: Int = 8): List<Pair<String, String>> =
+        URL.findAll(text).mapNotNull { m ->
+            val url = m.value.trimEnd('.', ',', ')', ']', '"', '\'', '`')
+            hostOf(url)?.let { url to it }
+        }.take(max).toList()
+
     /** The first link in [text], with its host, or null. */
     fun firstLink(text: String): Pair<String, String>? {
         val match = URL.find(text) ?: return null
@@ -54,6 +80,26 @@ object LinkChecker {
     fun check(text: String, classify: (String) -> Category?): Verdict {
         val (url, host) = firstLink(text)
             ?: return Verdict(Level.NOT_A_LINK, null, "No link found", listOf("Paste or share a message that contains a link."))
+        return checkLink(url, host, classify, passive = false)
+    }
+
+    /**
+     * For messages Unseen reads by itself (notifications): checks every link, skips code and file
+     * names, and doesn't count "many parts" alone, since normal service addresses
+     * (mobile.pipe.aria.microsoft.com) have many parts too. Returns the worst verdict, or null.
+     */
+    fun checkPassive(text: String, classify: (String) -> Category?): Verdict? {
+        var worst: Verdict? = null
+        for ((url, host) in allLinks(text)) {
+            if (looksLikeCodeOrFile(url, host)) continue
+            val v = checkLink(url, host, classify, passive = true)
+            if (v.level == Level.DANGEROUS) return v
+            if (v.level == Level.SUSPICIOUS && worst == null) worst = v
+        }
+        return worst
+    }
+
+    private fun checkLink(url: String, host: String, classify: (String) -> Category?, passive: Boolean): Verdict {
 
         when (classify(host)) {
             Category.SCAM -> return Verdict(
@@ -83,7 +129,7 @@ object LinkChecker {
         if (IPV4_HOST.matches(host)) reasons += "The link is a bare number address instead of a website name."
         if (ascii.contains("xn--")) reasons += "The name uses look-alike letters from other alphabets."
         if (host in SHORTENERS) reasons += "It's a short link: you can't see where it really goes."
-        if (labels.size >= 5) reasons += "The address has many parts, a common trick to hide the real site."
+        if (labels.size >= 5 && !passive) reasons += "The address has many parts, a common trick to hide the real site."
         BRANDS.firstOrNull { it in host }?.let { brand ->
             if (!isOfficial(host, brand)) reasons += "It uses the name \"$brand\" but is not that company's real website."
         }

@@ -85,6 +85,14 @@ class UnseenVpnService : VpnService() {
         private const val NOTIFICATION_UNUSUAL_BASE = 1000
         private const val NOTIFICATION_NEW_APP_BASE = 6000
 
+        /** Browsers whose own "secure DNS" setting is respected (they break instead of falling back). */
+        private val BROWSERS = setOf(
+            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+            "com.brave.browser", "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.focus",
+            "com.microsoft.emmx", "com.sec.android.app.sbrowser", "com.opera.browser", "com.opera.mini.native",
+            "com.vivaldi.browser", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        )
+
         /** A gap longer than this between "still running" marks means the phone stopped Unseen. */
         private const val STOPPED_GAP_MS = 3 * 60_000L
         private const val HEARTBEAT_MS = 60_000L
@@ -146,7 +154,7 @@ class UnseenVpnService : VpnService() {
     @Volatile
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
-    private val workers: ExecutorService = Executors.newFixedThreadPool(8)
+    private val workers: ExecutorService = Executors.newFixedThreadPool(16)
     private val handler = Handler(Looper.getMainLooper())
     private val autoResume = Runnable { resumeNow() }
     private val lastScamAlert = ConcurrentHashMap<String, Long>()
@@ -550,6 +558,12 @@ class UnseenVpnService : VpnService() {
         EventLog.add(this, "Blocked dangerous site $domain", warning = true)
     }
 
+    private fun isBrowser(uid: Int): Boolean {
+        if (uid < 0) return false
+        val pkg = AppNames.packageFor(this, uid)
+        return pkg in BROWSERS
+    }
+
     /** Tells the user once a day when an app suddenly tries far more than it usually does. */
     private fun checkUnusual(app: String) {
         if (!AppNames.isInstalled(this, AppNames.realPackage(app))) return
@@ -621,7 +635,9 @@ class UnseenVpnService : VpnService() {
         try {
             // Apps that look up a private DNS-over-HTTPS server would send every later lookup
             // around Unseen. Saying "no such server" makes them fall back to normal DNS.
-            if (Blocklist.isDohBypass(question.name)) {
+            // Browsers are left alone: Chrome only uses its own secure DNS when the person chose
+            // a provider in its settings, and then it shows an error page instead of falling back.
+            if (Blocklist.isDohBypass(question.name) && !isBrowser(ownerUid(packet))) {
                 reply(packet, DnsMessage.blockedResponse(query, question), output)
                 Stats.recordDohBlocked()
                 return

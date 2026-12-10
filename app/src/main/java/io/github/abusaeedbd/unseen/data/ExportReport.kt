@@ -90,10 +90,16 @@ object ExportReport {
             put("encryptedDns", JSONObject().apply {
                 put("on", Prefs.encryptedDns(context))
                 put("answeredSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.answered.get())
-                put("plainFallbacksSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.fellBack.get())
+                put("plainBecauseFailedSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.failed.get())
+                put("plainWhileRestingSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.whileResting.get())
+                put("lastError", io.github.abusaeedbd.unseen.dns.DohClient.lastError ?: JSONObject.NULL)
                 put("restingNow", io.github.abusaeedbd.unseen.dns.DohClient.resting())
             })
             put("usageAccess", PermissionAudit.hasUsageAccess(context))
+            put(
+                "notificationAccess",
+                androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
+            )
         })
         report.put("keepRunning", JSONObject().apply {
             put("brand", SetupHelp.brand().name)

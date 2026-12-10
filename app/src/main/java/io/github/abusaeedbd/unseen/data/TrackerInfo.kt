@@ -56,6 +56,10 @@ object TrackerInfo {
         "doubleclick.net" to ads("Google DoubleClick"),
         "2mdn.net" to ads("Google DoubleClick"),
         "liftoff-creatives.io" to ads("Liftoff"),
+        "adsmoloco.com" to ads("Moloco"),
+        "beacon.qq.com" to analytics("Tencent Beacon"),
+        "pixel.spotify.com" to Tracker("Spotify Pixel", "Spotify's ad-measurement pixel on websites", Kind.ATTRIBUTION),
+        "pixel-static.spotify.com" to Tracker("Spotify Pixel", "Spotify's ad-measurement pixel on websites", Kind.ATTRIBUTION),
         "sstats.adobe.com" to analytics("Adobe Analytics"),
         "zenmxapps.com" to Tracker("MX Player", "Ad and feature settings server for MX Player", Kind.ADS),
         "adservice.google.com" to ads("Google Ads"),
@@ -180,6 +184,7 @@ object TrackerInfo {
         "op-mobile.opera.com" to ads("Opera Ads"),
         // Phone makers
         "heytapmobi.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
+        "allawnos.com" to maker("OPPO / OnePlus / Realme (ColorOS cloud)"),
         "heytapmobile.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
         "heytapdl.com" to maker("OPPO / OnePlus / Realme (HeyTap)"),
         "ad.intl.xiaomi.com" to maker("Xiaomi"),

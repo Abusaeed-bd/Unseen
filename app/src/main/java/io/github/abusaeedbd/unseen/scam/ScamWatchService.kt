@@ -49,7 +49,14 @@ class ScamWatchService : NotificationListenerService() {
         worker.execute {
             try {
                 Blocklist.awaitLoaded(3)
-                val warning = ScamText.check(text) { Blocklist.categoryOf(it) } ?: return@execute
+                var warning = ScamText.check(text) { Blocklist.categoryOf(it) } ?: return@execute
+                // An app's own notifications (bank, telecom, shop offers) are full of "bonus",
+                // "congratulations" and "verify your account". Scams arrive as messages, so for
+                // other apps only a scam link counts.
+                if (!isMessaging(n.packageName)) {
+                    if (ScamText.Kind.BAD_LINK !in warning.kinds) return@execute
+                    warning = warning.copy(kinds = setOf(ScamText.Kind.BAD_LINK))
+                }
                 warn(n.packageName, text, warning)
             } catch (e: Exception) {
                 android.util.Log.w("Unseen", "Scam check failed", e)
@@ -60,7 +67,8 @@ class ScamWatchService : NotificationListenerService() {
     private fun warn(fromPackage: String, text: String, w: ScamText.Warning) {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Scam message warnings", NotificationManager.IMPORTANCE_HIGH))
-        val bn = Prefs.language(this) == "bn"
+        // Answer in the message's language: a Bengali scam gets a Bengali warning.
+        val bn = Prefs.language(this) == "bn" || text.any { it in '\u0980'..'\u09FF' }
         val app = AppNames.label(this, fromPackage)
         val title = (if (bn) w.titleBn else w.titleEn) + " · " + app
         val body = if (bn) w.adviceBn else w.adviceEn
@@ -87,6 +95,9 @@ class ScamWatchService : NotificationListenerService() {
         EventLog.add(this, "Possible scam message in $app: ${w.titleEn}", warning = true)
     }
 
+    private fun isMessaging(pkg: String): Boolean =
+        pkg in MESSAGING || listOf("sms", "mms", "messag", "chat").any { pkg.lowercase().contains(it) }
+
     override fun onDestroy() {
         worker.shutdownNow()
         super.onDestroy()
@@ -95,5 +106,15 @@ class ScamWatchService : NotificationListenerService() {
     companion object {
         private const val CHANNEL = "scam_messages"
         private const val BASE_ID = 9000
+
+        /** Apps where people send each other messages: where scam texts arrive. */
+        private val MESSAGING = setOf(
+            "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
+            "com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "com.facebook.mlite",
+            "org.telegram.messenger", "org.thoughtcrime.securesms", "com.imo.android.imoim",
+            "com.imo.android.imoimbeta", "com.viber.voip", "com.google.android.gm",
+            "com.microsoft.office.outlook", "com.instagram.android", "com.facebook.katana",
+            "jp.naver.line.android", "com.truecaller", "com.discord", "com.snapchat.android",
+        )
     }
 }

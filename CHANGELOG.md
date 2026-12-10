@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.6.1 (draft)
+
+**From the 10 Dec report**
+- "Scam link in a message" fired three times on Claude app notifications. Notification checks
+  read text like `com.bKash.customerapp`, `Unseen-v0.6.1-changed.zip` or
+  `mobile.pipe.aria.microsoft.com` as links, and long service addresses counted as a trick.
+  Now notifications skip app package and file names written without http:// or www., don't
+  count "many parts" alone, and check every link in the message (not only the first).
+  The manual link checker is unchanged.
+- Named Spotify's ad-measurement pixel (pixel.spotify.com), seen on websites opened in Facebook.
+
+**From the OnePlus report (5 Dec)**
+- The OPPO/OnePlus/Realme maker list blocks ColorOS cloud servers (allawnos.com), including the
+  ones that deliver app and system updates. Update servers (sau-server, component-ota, ota) now
+  always go through so the phone keeps getting security updates; the tracking ones stay blocked.
+- allawnos.com is now named "OPPO / OnePlus / Realme (ColorOS cloud)" instead of an unknown server.
+
+**From the 5 Dec report**
+- A normal Signal chat was flagged as "someone is asking for your code". Now only OTP, PIN or
+  verification-code words count on their own; plain "code" (programming, discount codes) counts
+  only when the message also mentions an SMS, phone number, bKash/Nagad or an account. The ask
+  ("send me", "বলুন") must also be close to the code word.
+- Scam message warnings fired on a Citytouch (City Bank) offer notification. Apps' own
+  notifications (banks, telecoms, shops) are full of "bonus" and "congratulations", so now only
+  messaging apps (SMS, WhatsApp, Messenger, Signal, Telegram, imo, Viber, email and similar)
+  get the full check; for other apps only a scam link triggers a warning.
+- Named two more servers: adsmoloco.com (Moloco ads, in Pinterest) and beacon.qq.com
+  (Tencent Beacon analytics, in TP-Link Tether).
+
+**From the 4 Dec report**
+- Chrome showed "Check your Secure DNS settings" and wouldn't load pages when its own Secure
+  DNS was set to a provider: "Stop apps going around Unseen" turned that server away and Chrome
+  doesn't fall back. Browsers (Chrome, Brave, Firefox, Edge, Samsung Internet, Opera, Vivaldi,
+  DuckDuckGo, Kiwi) now keep their own Secure DNS; other apps are still turned away.
+- Encrypted lookups went the plain way more often than over HTTPS (829 vs 706). Most of
+  those were probably lookups made during the five-minute rest after a few failures.
+  Now: shorter waits (2 s to connect, 2.5 s to read), a third server (Quad9 9.9.9.9), it starts
+  with whichever server answered last, rests only after 5 failures in a row and only for one
+  minute, and Unseen can handle 16 lookups at once instead of 8.
+- The report now tells apart lookups that failed over HTTPS from those sent plain while
+  resting, and shows the last error, so the next report says exactly what went wrong.
+- Scam message warnings answer in the message's language: a Bengali scam message gets a
+  Bengali warning even when the app is in English.
+- The report now shows whether Notification access (for scam message warnings) is on.
+
 ## 0.6.0 (draft)
 
 Includes 0.4.3 below (not released separately).

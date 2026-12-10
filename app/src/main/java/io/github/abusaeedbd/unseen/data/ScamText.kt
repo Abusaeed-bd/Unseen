@@ -53,7 +53,26 @@ object ScamText {
         if (w.any { it in 'a'..'z' }) Regex("(?<![a-z])" + Regex.escape(w) + "(?![a-z])").containsMatchIn(t) else t.contains(w)
     }
 
-    private val CODE = listOf("otp", "pin", "verification code", "code", "কোড", "পিন", "ওটিপি")
+    /** Words that always mean a one-time code or PIN. */
+    private val STRONG_CODE = listOf("otp", "pin", "verification code", "security code", "ওটিপি", "পিন", "ভেরিফিকেশন কোড", "গোপন কোড")
+    /** "code" alone is everyday talk (programming, promo codes); it counts only next to these. */
+    private val WEAK_CODE = listOf("code", "কোড")
+    private val CODE_CONTEXT = listOf(
+        "sms", "message", "phone", "number", "bkash", "nagad", "rocket", "account", "digit",
+        "মেসেজ", "এসএমএস", "ফোনে", "নম্বরে", "বিকাশ", "নগদ", "রকেট", "অ্যাকাউন্ট", "একাউন্ট", "সংখ্যার",
+    )
+    /** True when a word from [a] and a word from [b] appear within [window] characters. */
+    private fun near(t: String, a: List<String>, b: List<String>, window: Int = 60): Boolean {
+        fun positions(words: List<String>): List<Int> = words.flatMap { w ->
+            val r = if (w.any { it in 'a'..'z' }) Regex("(?<![a-z])" + Regex.escape(w) + "(?![a-z])") else Regex(Regex.escape(w))
+            r.findAll(t).map { it.range.first }.toList()
+        }
+        val pa = positions(a)
+        if (pa.isEmpty()) return false
+        val pb = positions(b)
+        return pa.any { x -> pb.any { y -> kotlin.math.abs(x - y) <= window } }
+    }
+
     private val ASK = listOf(
         "send me", "share the", "share your", "tell me", "give me", "forward", "reply with", "send the code",
         "বলুন", "বলেন", "দিন", "দেন", "পাঠান", "পাঠিয়ে দিন", "জানান", "শেয়ার করুন",
@@ -85,20 +104,15 @@ object ScamText {
         val t = text.lowercase()
         if (t.length < 8) return null
         val kinds = mutableSetOf<Kind>()
-        if (has(t, CODE) && has(t, ASK) && !has(t, SAFE_OTP)) kinds.add(Kind.OTP_REQUEST)
+        val codeAsked = (near(t, STRONG_CODE, ASK) || (near(t, WEAK_CODE, ASK) && has(t, CODE_CONTEXT)))
+        if (codeAsked && !has(t, SAFE_OTP)) kinds.add(Kind.OTP_REQUEST)
         if (has(t, MISTAKE) && has(t, MONEY)) kinds.add(Kind.SENT_BY_MISTAKE)
         if (has(t, THREAT)) kinds.add(Kind.ACCOUNT_THREAT)
         if (has(t, PRIZE) && (has(t, MONEY) || t.contains("http") || t.contains("claim") || t.contains("দাবি"))) kinds.add(Kind.PRIZE)
         if (has(t, JOB) && (has(t, MONEY) || t.contains("http"))) kinds.add(Kind.JOB_OR_INVESTMENT)
 
-        var verdict: LinkChecker.Verdict? = null
-        if (LinkChecker.firstLink(text) != null) {
-            val v = LinkChecker.check(text, classify)
-            if (v.level == LinkChecker.Level.DANGEROUS || v.level == LinkChecker.Level.SUSPICIOUS) {
-                kinds.add(Kind.BAD_LINK)
-                verdict = v
-            }
-        }
+        val verdict = LinkChecker.checkPassive(text, classify)
+        if (verdict != null) kinds.add(Kind.BAD_LINK)
         return if (kinds.isEmpty()) null else Warning(kinds, verdict)
     }
 }

@@ -220,3 +220,49 @@ class ScamTextTest {
         org.junit.Assert.assertNull(ScamText.check("কাল সকালে অফিসে দেখা হবে, খাবার নিয়ে আসিস", none))
     }
 }
+
+class ScamTextChatTest {
+    private val none: (String) -> io.github.abusaeedbd.unseen.dns.Category? = { null }
+
+    @org.junit.Test
+    fun everydayCodeTalkIsFine() {
+        org.junit.Assert.assertNull(ScamText.check("ভাই কোডটা GitHub-এ দিয়ে দিন, আমি রাতে দেখব", none))
+        org.junit.Assert.assertNull(ScamText.check("Send me the code for the app when you're done, then tell me if it builds", none))
+        org.junit.Assert.assertNull(ScamText.check("দোকানের ডিসকাউন্ট কোড টা দাও তো", none))
+    }
+
+    @org.junit.Test
+    fun codeFromSmsIsStillFlagged() {
+        val w = ScamText.check("আপনার ফোনে একটা মেসেজ গেছে, ওই কোডটা আমাকে বলুন", none)
+        org.junit.Assert.assertTrue(ScamText.Kind.OTP_REQUEST in w!!.kinds)
+        val en = ScamText.check("I sent a 6 digit code to your number by mistake, please send me the code", none)
+        org.junit.Assert.assertTrue(ScamText.Kind.OTP_REQUEST in en!!.kinds)
+    }
+}
+
+class PassiveLinkTest {
+    private val scams = setOf("fearwin.com")
+    private fun classify(host: String): io.github.abusaeedbd.unseen.dns.Category? =
+        if (scams.any { host == it || host.endsWith(".$it") }) io.github.abusaeedbd.unseen.dns.Category.SCAM else null
+
+    private fun warn(text: String) = ScamText.check(text, ::classify)
+
+    @org.junit.Test
+    fun techChatIsNotAScamLink() {
+        // A normal AI or work reply full of servers, packages and file names.
+        assertNull(warn("Authenticator sent 80 a day to mobile.pipe.aria.microsoft.com and in.appcenter.ms"))
+        assertNull(warn("Paused: com.bKash.customerapp and app.revanced.android.youtube"))
+        assertNull(warn("Upload Unseen-v0.6.1-changed.zip, then check Blocklist.kt and report.json"))
+        assertNull(warn("cl-data-sg.ads.heytapmobi.com was blocked 173 times"))
+    }
+
+    @org.junit.Test
+    fun realScamLinksStillWarn() {
+        assertTrue(warn("Your parcel is waiting: fearwin.com/track")!!.kinds.contains(ScamText.Kind.BAD_LINK))
+        // A scam link later in the message, after a harmless one.
+        assertTrue(warn("See google.com or claim at https://www.fearwin.com/bonus")!!.kinds.contains(ScamText.Kind.BAD_LINK))
+        assertTrue(warn("Verify now https://bkash-verify.help.top/login")!!.kinds.contains(ScamText.Kind.BAD_LINK))
+        // A file-looking name is still checked when written as a real link.
+        assertTrue(warn("download https://fearwin.com/app.apk")!!.kinds.contains(ScamText.Kind.BAD_LINK))
+    }
+}

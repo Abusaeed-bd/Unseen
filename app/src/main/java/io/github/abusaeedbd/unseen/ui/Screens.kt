@@ -1601,8 +1601,8 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                 IosSwitchRow(
                     tr("Stop apps going around Unseen", "অ্যাপকে Unseen এড়াতে দেবে না"),
                     tr(
-                        "Some apps use their own private DNS server (DNS-over-HTTPS) so nothing gets blocked. This turns those servers away.",
-                        "কিছু অ্যাপ নিজস্ব গোপন DNS সার্ভার ব্যবহার করে যাতে কিছুই আটকানো না যায়। এটা সেই সার্ভারগুলো বন্ধ করে।",
+                        "Some apps use their own private DNS server (DNS-over-HTTPS) so nothing gets blocked. This turns those servers away. Browsers keep their own Secure DNS setting.",
+                        "কিছু অ্যাপ নিজস্ব গোপন DNS সার্ভার ব্যবহার করে যাতে কিছুই আটকানো না যায়। এটা সেই সার্ভারগুলো বন্ধ করে। ব্রাউজারের নিজের Secure DNS সেটিং যেমন আছে থাকবে।",
                     ),
                     blockDoh,
                 ) { on ->

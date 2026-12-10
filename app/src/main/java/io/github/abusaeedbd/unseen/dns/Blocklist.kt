@@ -172,7 +172,20 @@ object Blocklist {
     fun awaitLoaded(seconds: Long = 10): Boolean = loadedLatch.await(seconds, TimeUnit.SECONDS)
 
     /** True for the few services the phone needs for its own safety. */
-    fun isNeverBlocked(name: String): Boolean = name.lowercase().trimEnd('.') in NEVER_BLOCK
+    fun isNeverBlocked(name: String): Boolean {
+        val n = name.lowercase().trimEnd('.')
+        return n in NEVER_BLOCK || NEVER_BLOCK_PATTERNS.any { it.matches(n) }
+    }
+
+    /**
+     * Phone-maker servers that deliver software updates. The maker's tracking lists sometimes
+     * include them; blocking them would stop security updates, so they always go through.
+     */
+    private val NEVER_BLOCK_PATTERNS = listOf(
+        Regex("^sau-server(-[a-z0-9]+)?\\.allawnos\\.com$"), // OPPO / OnePlus / Realme app and system updates
+        Regex("^component-ota(-[a-z0-9]+)?\\.(allawnos|coloros)\\.com$"),
+        Regex("^ota(-[a-z0-9]+)?\\.(coloros|oppomobile|allawnos)\\.com$"),
+    )
 
     private fun isScam(name: String): Boolean =
         scams.matches(name) || bundledScams.matches(name) || Lookalike.isScam(name)

@@ -20,17 +20,31 @@ object DohClient {
     private val SERVERS = listOf(
         "https://1.1.1.1/dns-query",   // Cloudflare
         "https://8.8.8.8/dns-query",   // Google
+        "https://9.9.9.9/dns-query",   // Quad9
     )
 
-    private const val CONNECT_TIMEOUT_MS = 3000
-    private const val READ_TIMEOUT_MS = 4000
-    private const val FAILS_BEFORE_PAUSE = 3
-    private const val PAUSE_MS = 5 * 60_000L
+    // Short waits: a lookup that takes longer is better sent the plain way than kept waiting.
+    private const val CONNECT_TIMEOUT_MS = 2000
+    private const val READ_TIMEOUT_MS = 2500
+    private const val FAILS_BEFORE_PAUSE = 5
+    private const val PAUSE_MS = 60_000L
 
+    /** Lookups answered over HTTPS. */
     val answered = AtomicInteger(0)
-    val fellBack = AtomicInteger(0)
+    /** Lookups sent the plain way because every HTTPS server failed for them. */
+    val failed = AtomicInteger(0)
+    /** Lookups sent the plain way while HTTPS was resting after repeated failures. */
+    val whileResting = AtomicInteger(0)
+    /** The last error, for the report (e.g. "8.8.8.8: SocketTimeoutException"). */
+    @Volatile var lastError: String? = null
+
+    /** Old name kept for the report: everything that went the plain way. */
+    val fellBack: AtomicInteger get() = AtomicInteger(failed.get() + whileResting.get())
+
     private val failsInRow = AtomicInteger(0)
     private val pausedUntil = AtomicLong(0)
+    /** Start with the server that answered last time. */
+    @Volatile private var preferred = 0
 
     /** True while encrypted lookups are resting after repeated failures. */
     fun resting(): Boolean = System.currentTimeMillis() < pausedUntil.get()
@@ -38,26 +52,32 @@ object DohClient {
     /** The answer for [query], or null to use plain DNS instead. */
     fun resolve(query: ByteArray): ByteArray? {
         if (resting()) {
-            fellBack.incrementAndGet()
+            whileResting.incrementAndGet()
             return null
         }
-        for (server in SERVERS) {
+        val start = preferred
+        for (i in 0 until 2) {
+            val index = (start + i) % SERVERS.size
+            val server = SERVERS[index]
             val answer = try {
                 post(server, query)
             } catch (e: Exception) {
+                lastError = server.substringAfter("//").substringBefore("/") + ": " + e.javaClass.simpleName
                 null
             }
             if (answer != null && answer.size >= 12) {
                 failsInRow.set(0)
+                preferred = index
                 answered.incrementAndGet()
                 return answer
             }
         }
+        preferred = (start + 1) % SERVERS.size
         if (failsInRow.incrementAndGet() >= FAILS_BEFORE_PAUSE) {
             pausedUntil.set(System.currentTimeMillis() + PAUSE_MS)
             failsInRow.set(0)
         }
-        fellBack.incrementAndGet()
+        failed.incrementAndGet()
         return null
     }
 
@@ -73,7 +93,10 @@ object DohClient {
             conn.setRequestProperty("Accept", "application/dns-message")
             conn.setFixedLengthStreamingMode(query.size)
             conn.outputStream.use { it.write(query) }
-            if (conn.responseCode != 200) return null
+            if (conn.responseCode != 200) {
+                lastError = server.substringAfter("//").substringBefore("/") + ": HTTP " + conn.responseCode
+                return null
+            }
             return conn.inputStream.use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(4096)
