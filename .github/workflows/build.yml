@@ -1,5 +1,9 @@
 name: Build APK
 
+# Builds a test APK on every push. When the signing secrets are there (always, on your own
+# pushes) it is signed with the same key as the Releases, so it installs over your current
+# Unseen as an update and keeps your history and settings. Without the secrets (for example
+# a pull request from someone else) it falls back to a debug APK.
 on:
   push:
     branches: [ main ]
@@ -19,12 +23,53 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Run tests and build debug APK
+      - name: Restore signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing key here: building a debug APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CLEAN=$(printf '%s' "$KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=')
+          if printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null; then
+            echo "UNSEEN_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::KEYSTORE_BASE64 could not be read: building a debug APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and build signed APK
+        if: steps.key.outputs.signed == 'true'
+        env:
+          UNSEEN_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          UNSEEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          UNSEEN_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug
+          ./gradlew testFullDebugUnitTest assembleFullRelease bundlePlayRelease
+
+      - name: Test and build debug APK
+        if: steps.key.outputs.signed != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew testFullDebugUnitTest assembleFullDebug
 
       - uses: actions/upload-artifact@v4
         with:
-          name: unseen-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: unseen-test-apk
+          path: |
+            app/build/outputs/apk/full/release/*.apk
+            app/build/outputs/apk/full/debug/*.apk
+          if-no-files-found: error
+
+      # The Play edition as an app bundle (.aab), ready to upload to Google Play Console.
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.signed == 'true'
+        with:
+          name: unseen-play-bundle
+          path: app/build/outputs/bundle/playRelease/*.aab
+          if-no-files-found: warn

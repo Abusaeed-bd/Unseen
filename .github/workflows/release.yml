@@ -1,35 +1,72 @@
 name: Release APK
 
-# Runs when you publish a release on GitHub (Releases → Draft a new release → Publish).
-# Builds a signed APK and attaches it to that release.
+# Makes a GitHub Release by itself.
+#
+# Every push to main is checked: if versionName in app/build.gradle.kts has no release yet
+# (for example 0.3.6 and there is no tag v0.3.6), this builds a signed APK, creates the
+# tag and the release, writes the notes from CHANGELOG.md and attaches the APK.
+# If that version is already released, nothing happens.
+#
+# To hold a version back while you test it, write its CHANGELOG.md heading as
+# "## 0.3.6 (draft)". When you're happy, edit CHANGELOG.md on GitHub, delete " (draft)"
+# and commit: that push releases it.
+#
+# Uploading files one at a time makes several pushes. The run waits a few minutes first,
+# and a newer push cancels the older run, so the release is made from your last upload.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing release tag to attach the APK to (e.g. v0.3.3)"
-        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: true
+
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Wait for the rest of the upload
+        if: github.event_name == 'push'
+        run: sleep 480
+
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v$VERSION"
+          echo "Version in the code: $VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG is already released. Nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif grep -q "^## $VERSION (draft)" CHANGELOG.md; then
+            echo "$VERSION is marked (draft) in CHANGELOG.md. Not releasing yet."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
+        if: steps.version.outputs.new == 'true'
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.new == 'true'
 
       - name: Restore signing key
+        if: steps.version.outputs.new == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -47,17 +84,35 @@ jobs:
           echo "UNSEEN_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Test and build signed APK
+        if: steps.version.outputs.new == 'true'
         env:
           UNSEEN_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           UNSEEN_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           UNSEEN_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "Unseen-$TAG.apk"
+          ./gradlew testFullDebugUnitTest assembleFullRelease
+          # The full edition is the one for Releases; the Play edition goes to Google Play separately.
+          cp app/build/outputs/apk/full/release/app-full-release.apk "Unseen-${{ steps.version.outputs.tag }}.apk"
 
-      - name: Attach APK to the release
+      - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.new == 'true'
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          awk -v v="## $V" '
+            $0 == v { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Unseen $V" > notes.md; fi
+          cat notes.md
+
+      - name: Create the release and attach the APK
+        if: steps.version.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Unseen ${{ steps.version.outputs.tag }}
+          body_path: notes.md
           files: Unseen-*.apk
