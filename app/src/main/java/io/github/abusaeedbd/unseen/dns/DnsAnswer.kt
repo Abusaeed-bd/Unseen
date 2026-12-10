@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.dns
 
 /**
@@ -11,6 +20,7 @@ object DnsAnswer {
 
     private const val HEADER = 12
     private const val TYPE_CNAME = 5
+    private const val TYPE_A = 1
 
     /** Every name the answer says the question is an alias for, in order. Empty if none or unreadable. */
     fun cnameTargets(msg: ByteArray): List<String> {
@@ -33,6 +43,37 @@ object DnsAnswer {
                 val rdStart = p + 10
                 if (rdStart + rdLength > msg.size) return out
                 if (type == TYPE_CNAME) readName(msg, rdStart)?.let { out.add(it.lowercase()) }
+                p = rdStart + rdLength
+            }
+            return out
+        } catch (e: IndexOutOfBoundsException) {
+            return emptyList()
+        }
+    }
+
+    /** Every IPv4 address (A record) in the answer, as "1.2.3.4". Empty if none or unreadable. */
+    fun ipv4Addresses(msg: ByteArray): List<String> {
+        if (msg.size < HEADER) return emptyList()
+        val qd = DnsMessage.u16(msg, 4)
+        val an = DnsMessage.u16(msg, 6)
+        if (an == 0) return emptyList()
+        var p = HEADER
+        try {
+            repeat(qd) {
+                p = skipName(msg, p)
+                p += 4
+            }
+            val out = ArrayList<String>()
+            repeat(an) {
+                p = skipName(msg, p)
+                if (p + 10 > msg.size) return out
+                val type = DnsMessage.u16(msg, p)
+                val rdLength = DnsMessage.u16(msg, p + 8)
+                val rdStart = p + 10
+                if (rdStart + rdLength > msg.size) return out
+                if (type == TYPE_A && rdLength == 4) {
+                    out.add((0 until 4).joinToString(".") { (msg[rdStart + it].toInt() and 0xFF).toString() })
+                }
                 p = rdStart + rdLength
             }
             return out

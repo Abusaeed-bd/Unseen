@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.data
 
 import android.content.Context
@@ -26,6 +35,7 @@ object Prefs {
     private const val KEY_DOH = "block_doh_bypass"
     private const val KEY_ENCRYPTED = "encrypted_dns"
     private const val KEY_CNAME = "cname_check"
+    private const val KEY_FULL_TRAFFIC = "full_traffic"
     private const val KEY_SCAM_WATCH = "scam_watch"
     private const val KEY_FAMILY = "family_mode"
     private const val KEY_NIGHT_ON = "night_on"
@@ -80,7 +90,7 @@ object Prefs {
         prefs(context).edit().putBoolean(KEY_ONBOARDED, true).apply()
     }
 
-    fun blockAds(context: Context): Boolean = prefs(context).getBoolean(KEY_ADS, true)
+    fun blockAds(context: Context): Boolean = Edition.adBlocking && prefs(context).getBoolean(KEY_ADS, true)
     fun blockScams(context: Context): Boolean = prefs(context).getBoolean(KEY_SCAMS, true)
     fun blockGambling(context: Context): Boolean = prefs(context).getBoolean(KEY_GAMBLING, false)
 
@@ -127,6 +137,10 @@ object Prefs {
     /** Look behind a site's own address for a hidden tracker (CNAME cloaking). */
     fun cnameCheck(context: Context): Boolean = prefs(context).getBoolean(KEY_CNAME, true)
     fun setCnameCheck(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_CNAME, on).apply()
+
+    /** Full traffic mode (experimental): every connection goes through Unseen, not only DNS. Off by default. */
+    fun fullTraffic(context: Context): Boolean = prefs(context).getBoolean(KEY_FULL_TRAFFIC, false)
+    fun setFullTraffic(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_FULL_TRAFFIC, on).apply()
 
     /** Warn about scam messages in notifications (needs Notification access). */
     fun scamWatch(context: Context): Boolean = prefs(context).getBoolean(KEY_SCAM_WATCH, true)

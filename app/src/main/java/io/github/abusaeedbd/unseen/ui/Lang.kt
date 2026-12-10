@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.ui
 
 import android.content.Context
@@ -178,6 +187,9 @@ private val BN: Map<String, String> = mapOf(
     "Activity" to "কার্যকলাপ",
     "Your data" to "আপনার তথ্য",
     "About" to "সম্পর্কে",
+    "© 2026 Abu Saeed. Free software under GPL-3.0. Official builds only from github.com/Abusaeed-bd/Unseen." to
+        "© ২০২৬ আবু সাঈদ। GPL-3.0 লাইসেন্সে মুক্ত সফটওয়্যার। অফিসিয়াল বিল্ড শুধু github.com/Abusaeed-bd/Unseen থেকে।",
+    "Source code and official builds" to "সোর্স কোড ও অফিসিয়াল বিল্ড",
 )
 
 /** Short scam-awareness cards, written for people in Bangladesh. */

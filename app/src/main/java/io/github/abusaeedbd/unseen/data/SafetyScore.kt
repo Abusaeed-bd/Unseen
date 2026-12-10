@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.data
 
 /**
@@ -53,6 +62,8 @@ object SafetyScore {
         val scamWatch: Boolean = true,
         /** Apps unused for 30+ days that still hold camera, location, contacts or SMS; null without usage access. */
         val staleApps: Int? = 0,
+        /** False in the Play edition, which has no ad blocking. */
+        val adBlockingAvailable: Boolean = true,
     )
 
     fun checks(i: Inputs): List<Check> = listOf(
@@ -64,7 +75,7 @@ object SafetyScore {
         Check("alwayson", "Always-on", "Unseen comes back by itself if your phone closes it.", 10, i.alwaysOn, Fix.ALWAYS_ON),
         Check("privatedns", "Private DNS not set to a provider", "A Private DNS provider sends lookups around Unseen, so nothing gets blocked.", 5, !i.privateDnsStrict, Fix.PRIVATE_DNS),
         Check("battery", "Allowed to run in the background", "Stops your phone from switching protection off to save battery.", 5, i.batteryFree, Fix.BATTERY),
-        Check("ads", "Ad blocking", "Fewer ads, less data used, fewer fake ad links.", 5, i.ads, Fix.IN_APP),
+        Check("ads", "Ad blocking", "Fewer ads, less data used, fewer fake ad links.", 5, i.ads, Fix.IN_APP, applies = i.adBlockingAvailable),
         Check("maker", "Phone maker tracking blocked", "Your phone's own apps send usage data to its maker.", 5, i.maker, Fix.IN_APP, applies = i.makerListExists),
         Check("gambling", "Gambling and betting sites blocked", "Betting sites are a common way to lose money and get scammed.", 5, i.gambling, Fix.IN_APP),
         Check("applock", "App lock", "Nobody else can turn protection off on your phone.", 5, i.appLock, Fix.APP_LOCK),

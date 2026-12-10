@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.ui
 
 import android.app.NotificationManager
@@ -43,6 +52,7 @@ import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.ListUpdater
 import io.github.abusaeedbd.unseen.data.LookAlike
 import io.github.abusaeedbd.unseen.data.PermissionAudit
+import io.github.abusaeedbd.unseen.data.Edition
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.SafetyScore
 import io.github.abusaeedbd.unseen.data.SecurityCheck
@@ -92,6 +102,7 @@ fun rememberSafetyChecks(refresh: Int): List<SafetyScore.Check>? {
             batteryFree = SetupHelp.ignoresBatteryOptimizations(context),
             scams = Prefs.blockScams(context),
             ads = Prefs.blockAds(context),
+            adBlockingAvailable = Edition.adBlocking,
             gambling = Prefs.blockGambling(context),
             makerListExists = ListUpdater.makerListName() != null,
             maker = Prefs.blockMakerTracking(context),

@@ -23,10 +23,16 @@ then released by removing `(draft)`.
 - Scam message warnings from notifications (OTP requests, "sent by mistake", threats, prizes, scam links)
 - Simple mode for family
 
+## v0.7.0 — built 10 Dec
+- Full traffic mode, experimental and off by default (IPv4; needs testing on real phones)
+- "How free apps earn" welcome step and page, with the week by kind
+- Two editions: full and play (no ad blocking)
+- GPL-3.0 license, copyright notices, official-build fingerprint
+
 ## Next
-- Full traffic mode (see every connection, not only DNS lookups): needs an in-app network
-  stack and testing on real phones before it ships
+- Full traffic mode: IPv6, speed check on real phones, then on by choice for everyone
+- Google Play listing for the play edition (VPN declaration, privacy policy, store text)
 
 ## Later / parked
 - Scam-caller warnings (needs a reliable number list first)
-- Onboarding about how apps earn from data; "what your data is worth" card with sources
+- "What your data is worth" in money: only with figures from a public source

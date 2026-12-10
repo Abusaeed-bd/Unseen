@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.7.0 (draft)
+
+**Full traffic mode (experimental, off by default)**
+- Settings → Tools → Experimental. Every IPv4 connection from your apps goes through Unseen,
+  which makes the same connection itself, so you see which app connected where, also when it
+  didn't make a DNS lookup (a fixed address, or its own private DNS).
+- "Connections today": by app, each server with how often, how much data, and "without a
+  lookup". Kept in memory only.
+- Trackers reached without a lookup are cut by their website name (TLS SNI) and counted as
+  blocked. "Block internet" and Night block also stop these connections now.
+- DNS sent to any server (not only Unseen's) is checked like any other lookup.
+- Safety net: if apps keep trying but nothing gets through while the phone is online, the
+  mode turns itself off and goes back to normal blocking.
+- IPv6 keeps going out directly for now. The Export report has counts per app (no server
+  names).
+
+**How free apps earn**
+- A second welcome step and a page from Overview ("Why apps send this") with four plain facts:
+  ads, built-in tracking code, the advertising ID (and how to delete it), and that you can
+  say no. The page also shows the last 7 days by kind: ads, usage reports, install tracking,
+  crash reports, phone maker.
+
+**Two editions**
+- full (GitHub Releases, F-Droid): everything, as before. Its APK is now
+  `app-full-release.apk` in the Build APK artifact.
+- play (for Google Play, whose rules don't allow blocking other apps' ads): the same app
+  without ad blocking; the Ads switch, the Ads count and the ad check in the safety score
+  are hidden. Built as an app bundle (`unseen-play-bundle`) for Play Console.
+
+**License**
+- Unseen is now free software under GPL-3.0 (LICENSE). Copyright notice in every source file
+  and in About, with a link to the official builds. README lists the signing key's SHA-256
+  fingerprint so anyone can check an APK is official.
+
 ## 0.6.1 (draft)
 
 **From the 10 Dec report**

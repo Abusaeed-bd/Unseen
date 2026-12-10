@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.dns
 
 import android.content.Context
@@ -234,6 +243,12 @@ object Blocklist {
 
     /** Returns why [name] should be blocked, or null to let it through. */
     fun classify(name: String): Category? {
+        val c = classifyAll(name)
+        // The Play edition never blocks ad servers, including ones on the tracker list.
+        return if (c == Category.AD && !io.github.abusaeedbd.unseen.data.Edition.adBlocking) null else c
+    }
+
+    private fun classifyAll(name: String): Category? {
         if (isNeverBlocked(name)) return null
         if (allowed.isNotEmpty() && isAllowed(name)) return null
         if (scamsOn && isScam(name)) return Category.SCAM

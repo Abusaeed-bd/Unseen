@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.abusaeedbd.unseen"
         minSdk = 29 // Android 10: needed to see which app made each request
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.6.1"
+        versionCode = 18
+        versionName = "0.7.0"
     }
 
     // Release signing comes from environment variables (GitHub Secrets on the release
@@ -27,6 +27,24 @@ android {
                 keyAlias = System.getenv("UNSEEN_KEY_ALIAS")
                 keyPassword = System.getenv("UNSEEN_KEY_PASSWORD")
             }
+        }
+    }
+
+    // Two editions from one code base:
+    //  full: GitHub Releases / F-Droid, everything including ad blocking.
+    //  play: for Google Play, whose rules don't allow blocking other apps' ads. Trackers,
+    //        scam protection and every safety tool stay; ad blocking is left out.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            isDefault = true
+            buildConfigField("boolean", "AD_BLOCKING", "true")
+        }
+        create("play") {
+            dimension = "edition"
+            versionNameSuffix = "-play"
+            buildConfigField("boolean", "AD_BLOCKING", "false")
         }
     }
 
@@ -47,6 +65,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

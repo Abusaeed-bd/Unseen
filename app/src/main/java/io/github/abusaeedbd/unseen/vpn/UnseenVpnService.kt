@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.vpn
 
 import android.app.Notification
@@ -37,6 +46,9 @@ import io.github.abusaeedbd.unseen.dns.DnsAnswer
 import io.github.abusaeedbd.unseen.dns.Category
 import io.github.abusaeedbd.unseen.dns.DnsMessage
 import io.github.abusaeedbd.unseen.dns.IpUdpPacket
+import io.github.abusaeedbd.unseen.traffic.Connections
+import io.github.abusaeedbd.unseen.traffic.Packets
+import io.github.abusaeedbd.unseen.traffic.TrafficEngine
 import io.github.abusaeedbd.unseen.ui.MainActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +132,9 @@ class UnseenVpnService : VpnService() {
         /** The running service, so the app can re-read Always-on when the user comes back from Settings. */
         @Volatile private var running: UnseenVpnService? = null
 
+        /** Full traffic mode numbers while it runs, for the Export report; null when off. */
+        fun trafficStats(): Map<String, Any?>? = running?.trafficStats()
+
         /** Re-reads Always-on and lockdown now (they can change in Android settings at any time). */
         fun refreshAlwaysOn() {
             running?.readAlwaysOn()
@@ -169,6 +184,11 @@ class UnseenVpnService : VpnService() {
     @Volatile private var alertsOn = true
     @Volatile private var encryptedDns = true
     @Volatile private var cnameCheck = true
+    /** Full traffic mode (experimental): every IPv4 connection comes through [engine]. */
+    @Volatile private var fullTraffic = false
+    @Volatile private var engine: TrafficEngine? = null
+    private var watchOpened = 0
+    private var watchConnected = 0
 
     private fun isNight(): Boolean {
         val now = java.time.LocalTime.now()
@@ -191,6 +211,7 @@ class UnseenVpnService : VpnService() {
             val now = System.currentTimeMillis()
             Prefs.setLastAlive(this@UnseenVpnService, now)
             readAlwaysOn()
+            if (fullTraffic) watchFullTraffic()
             val since = if (lastBeatAt == 0L) HEARTBEAT_MS else (now - lastBeatAt).coerceIn(0L, MAX_GAP_MS)
             lastBeatAt = now
             if (_state.value == Protection.ON) {
@@ -417,6 +438,9 @@ class UnseenVpnService : VpnService() {
         alertsOn = Prefs.alertsOn(this)
         encryptedDns = Prefs.encryptedDns(this)
         cnameCheck = Prefs.cnameCheck(this)
+        fullTraffic = Prefs.fullTraffic(this)
+        // Full traffic mode: all IPv4 traffic comes in. IPv6 keeps going out directly.
+        if (fullTraffic) builder.addRoute("0.0.0.0", 0)
 
         // Our own traffic (list downloads, upstream DNS) must not loop back into the VPN.
         val skip = Prefs.pausedApps(this) + packageName
@@ -610,6 +634,7 @@ class UnseenVpnService : VpnService() {
             fd = pfd.fileDescriptor
             events = OsConstants.POLLIN.toShort()
         }
+        val eng = if (fullTraffic) startEngine(output) else null
         try {
             // Stop when this interface is no longer the current one (closed or replaced).
             while (!Thread.currentThread().isInterrupted && tun === pfd) {
@@ -619,14 +644,23 @@ class UnseenVpnService : VpnService() {
                 while (true) {
                     val n = input.read(buf)
                     if (n <= 0) break
-                    val packet = IpUdpPacket.parse(buf, n) ?: continue
-                    if (packet.dstPort != 53) continue
-                    val query = buf.copyOfRange(packet.payloadOffset, packet.payloadOffset + packet.payloadLength)
-                    handleQuery(packet, query, output)
+                    val packet = IpUdpPacket.parse(buf, n)
+                    if (packet != null && packet.dstPort == 53) {
+                        // DNS, to Unseen or (in full traffic mode) to any server an app picked itself.
+                        val query = buf.copyOfRange(packet.payloadOffset, packet.payloadOffset + packet.payloadLength)
+                        handleQuery(packet, query, output)
+                    } else {
+                        eng?.handle(buf, n)
+                    }
                 }
             }
         } catch (e: Exception) {
             // The interface was closed: protection stopped or restarted.
+        } finally {
+            if (eng != null) {
+                eng.stop()
+                if (engine === eng) engine = null
+            }
         }
     }
 
@@ -684,7 +718,10 @@ class UnseenVpnService : VpnService() {
                 // The answer's id must match the question's; DoH servers keep it, but be sure.
                 answer[0] = query[0]
                 answer[1] = query[1]
-                if (!blockedAsCloaked(packet, query, answer, output)) reply(packet, answer, output)
+                if (!blockedAsCloaked(packet, query, answer, output)) {
+                    rememberLookup(query, answer)
+                    reply(packet, answer, output)
+                }
                 return
             }
         }
@@ -698,7 +735,10 @@ class UnseenVpnService : VpnService() {
                     val received = DatagramPacket(answer, answer.size)
                     socket.receive(received)
                     val bytes = answer.copyOf(received.length)
-                    if (!blockedAsCloaked(packet, query, bytes, output)) reply(packet, bytes, output)
+                    if (!blockedAsCloaked(packet, query, bytes, output)) {
+                        rememberLookup(query, bytes)
+                        reply(packet, bytes, output)
+                    }
                 }
                 return
             } catch (e: IOException) {
@@ -744,6 +784,134 @@ class UnseenVpnService : VpnService() {
         } catch (e: IOException) {
             // Interface closed meanwhile.
         }
+    }
+
+    /** Full traffic mode: which address belongs to which name, so connections show names. */
+    private fun rememberLookup(query: ByteArray, answer: ByteArray) {
+        if (!fullTraffic) return
+        try {
+            val name = DnsMessage.parseQuery(query)?.name ?: return
+            Connections.rememberLookup(name, DnsAnswer.ipv4Addresses(answer).filter { it != "0.0.0.0" })
+        } catch (e: Exception) {
+            // Only for display.
+        }
+    }
+
+    private fun startEngine(output: FileOutputStream): TrafficEngine {
+        val eng = TrafficEngine(object : TrafficEngine.Host {
+            override fun protect(socket: java.net.Socket) = this@UnseenVpnService.protect(socket)
+            override fun protect(socket: DatagramSocket) = this@UnseenVpnService.protect(socket)
+
+            override fun write(packet: ByteArray) {
+                try {
+                    synchronized(output) { output.write(packet) }
+                } catch (e: IOException) {
+                    // Interface closed meanwhile.
+                }
+            }
+
+            override fun opened(flow: TrafficEngine.Flow): Boolean {
+                val uid = connectionOwner(flow)
+                flow.uid = uid
+                val pkg = AppNames.packageFor(this@UnseenVpnService, uid)
+                flow.app = pkg
+                val name = Connections.nameFor(flow.dstIp)
+                flow.name = name
+                flow.lookedUp = name != null
+                // "Block internet" and night block also stop connections made without a lookup.
+                val night = nightApps
+                val cutOff = if (night.isNotEmpty() && isNight()) blockedApps + night else blockedApps
+                if (pkg in cutOff) return false
+                if (flow.name != null) {
+                    Connections.opened(flow, lookedUp = true)
+                    flow.counted = true
+                }
+                return true
+            }
+
+            override fun named(flow: TrafficEngine.Flow, name: String): Boolean {
+                val category = Blocklist.classify(name) ?: return true
+                // A tracker reached without a lookup Unseen could block: cut it here instead.
+                val app = flow.app
+                val uid = flow.uid
+                workers.execute {
+                    try {
+                        Stats.recordBlocked(if (app != "unknown") app else appKey(uid, name), name, category, isOnMobile())
+                    } catch (e: Exception) {
+                        android.util.Log.w("Unseen", "Could not count a cut connection", e)
+                    }
+                }
+                return false
+            }
+
+            override fun closed(flow: TrafficEngine.Flow) {
+                Connections.closed(flow, flow.lookedUp, flow.counted, flow.cut)
+            }
+        })
+        engine = eng
+        watchOpened = 0
+        watchConnected = 0
+        eng.start()
+        return eng
+    }
+
+    private fun connectionOwner(flow: TrafficEngine.Flow): Int {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return -1
+        val protocol = if (flow.protocol == Packets.TCP) OsConstants.IPPROTO_TCP else OsConstants.IPPROTO_UDP
+        return try {
+            cm.getConnectionOwnerUid(
+                protocol,
+                InetSocketAddress(InetAddress.getByAddress(flow.src), flow.srcPort),
+                InetSocketAddress(InetAddress.getByAddress(flow.dst), flow.dstPort),
+            )
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    /**
+     * Safety net for the experimental mode: if apps keep trying to connect but nothing gets
+     * through while the phone itself is online, go back to the normal DNS-only mode.
+     */
+    private fun watchFullTraffic() {
+        val eng = engine ?: return
+        val opened = eng.tcpOpened.get()
+        val connected = eng.tcpConnected.get()
+        val newOpened = opened - watchOpened
+        val newConnected = connected - watchConnected
+        watchOpened = opened
+        watchConnected = connected
+        if (newOpened >= 15 && newConnected == 0 && underlyingNetworkWorks()) {
+            Prefs.setFullTraffic(this, false)
+            EventLog.add(this, "Full traffic mode turned itself off: connections weren't getting through", warning = true)
+            establish()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun underlyingNetworkWorks(): Boolean = try {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks.any { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@any false
+            !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Numbers for the Export report. */
+    fun trafficStats(): Map<String, Any?>? {
+        val eng = engine ?: return null
+        return mapOf(
+            "tcpOpened" to eng.tcpOpened.get(),
+            "tcpConnected" to eng.tcpConnected.get(),
+            "tcpFailed" to eng.tcpFailed.get(),
+            "udpFlows" to eng.udpFlows.get(),
+            "refused" to eng.refused.get(),
+            "cutByName" to eng.cutByName.get(),
+            "openNow" to eng.sessionsNow,
+            "lastError" to eng.lastError,
+        )
     }
 
     /**

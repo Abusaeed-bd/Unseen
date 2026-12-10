@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.data
 
 import android.content.Context
@@ -64,6 +73,7 @@ object ExportReport {
         })
         report.put("settings", JSONObject().apply {
             put("blockAds", Prefs.blockAds(context))
+            put("edition", Edition.name)
             put("blockScams", Prefs.blockScams(context))
             put("blockGambling", Prefs.blockGambling(context))
             put("appLock", Prefs.lockEnabled(context))
@@ -85,6 +95,21 @@ object ExportReport {
             put("unusualAlerts", Prefs.alertsOn(context))
             put("blockDohBypass", Prefs.blockDoh(context))
             put("cnameCheck", Prefs.cnameCheck(context))
+            // Full traffic mode: counts only, per app. No server names, so no websites visited.
+            put("fullTraffic", JSONObject().apply {
+                put("on", Prefs.fullTraffic(context))
+                UnseenVpnService.trafficStats()?.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) }
+                put("appsToday", JSONArray().apply {
+                    io.github.abusaeedbd.unseen.traffic.Connections.today().take(30).forEach { a ->
+                        put(JSONObject().apply {
+                            put("package", a.app)
+                            put("connections", a.total)
+                            put("withoutLookup", a.noLookup)
+                            put("servers", a.entries.size)
+                        })
+                    }
+                })
+            })
             put("scamWatch", Prefs.scamWatch(context))
             put("familyMode", Prefs.familyMode(context))
             put("encryptedDns", JSONObject().apply {

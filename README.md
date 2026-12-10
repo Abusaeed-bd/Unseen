@@ -126,3 +126,26 @@ lists once a day; nothing about you or your apps is ever sent.
 - Phishing and malware: [malware-filter](https://gitlab.com/malware-filter) by curben (CC BY-SA 4.0),
   built from OpenPhish, PhishTank and URLhaus data. OpenPhish's community feed is for
   non-commercial use: check this before charging money for the app.
+
+## License and official builds
+
+Copyright (C) 2026 Abu Saeed. Unseen is free software under the
+[GNU General Public License v3.0](LICENSE): you may use, study, share and change it, but a
+changed version must keep this copyright notice and stay open source under the same license.
+
+The name "Unseen" and its icon are not covered by the code license. Please don't publish a
+changed app under the name Unseen or with its icon.
+
+**Official builds** come only from this repository's
+[Releases](https://github.com/Abusaeed-bd/Unseen/releases). They are signed with a key whose
+SHA-256 certificate fingerprint is:
+
+```
+77:1C:7A:E0:FF:23:A1:A9:D1:F8:C3:7C:08:5D:0F:F0:FE:B9:19:42:57:2D:B8:1D:20:C7:9B:EF:2B:BB:32:EF
+```
+
+An APK with any other signature is not from this project.
+
+Third-party parts: Inter and Geist Mono fonts (SIL Open Font License, see `licenses/`),
+Haze and ZXing Android Embedded (Apache-2.0), and the block lists Unseen downloads (each under
+its own license, for example hagezi's lists under GPL-3.0).

@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.data
 
 import android.content.Context
@@ -302,6 +311,21 @@ object Stats {
             topApps = appTotals.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
             companies = companyNames.size,
         )
+    }
+
+    /** Last 7 days of blocked requests, by what the server is for (ads, usage reports, ...). */
+    @Synchronized
+    fun weekKinds(): Map<TrackerInfo.Kind, Int> {
+        val out = HashMap<TrackerInfo.Kind, Int>()
+        for (k in lastDayKeys(7)) {
+            domains[k]?.values?.forEach { m ->
+                m.forEach { (d, n) ->
+                    val kind = TrackerInfo.kindOf(d) ?: TrackerInfo.Kind.OTHER
+                    out[kind] = (out[kind] ?: 0) + n
+                }
+            }
+        }
+        return out
     }
 
     /** Every tracker domain [packageName] tried to reach in the last 7 days. */

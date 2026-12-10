@@ -1,3 +1,12 @@
+/*
+ * Unseen — tracker, ad and scam blocker for Android
+ * Copyright (C) 2026 Abu Saeed (github.com/Abusaeed-bd)
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY
+ * WARRANTY; see the LICENSE file for details.
+ */
 package io.github.abusaeedbd.unseen.ui
 
 import androidx.compose.animation.animateColorAsState
@@ -97,6 +106,7 @@ import io.github.abusaeedbd.unseen.data.AppNames
 import io.github.abusaeedbd.unseen.data.CrashLog
 import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.ListUpdater
+import io.github.abusaeedbd.unseen.data.Edition
 import io.github.abusaeedbd.unseen.data.Prefs
 import io.github.abusaeedbd.unseen.data.PrivacyGrade
 import io.github.abusaeedbd.unseen.data.Savings
@@ -183,6 +193,8 @@ fun UnseenScreen(actions: ScreenActions) {
                             page == "aware" -> AwarenessScreen(onBack = { page = "safe" })
                             page == "permissions" -> PermissionsScreen(onBack = { page = null }, actions = actions)
                             page == "night" -> NightScreen(onBack = { page = null }, actions = actions)
+                            page == "earn" -> EarnScreen(onBack = { page = null })
+                            page == "connections" -> ConnectionsScreen(onBack = { page = null }, onOpenApp = { detailFor = it })
                             Family.on && pkg == null -> FamilyHome(actions, onOpenPage = { page = it }, onShare = { showShare = true })
                             pkg != null -> AppDetailScreen(pkg, onBack = { detailFor = null }, actions = actions)
                             tab == Tab.Overview -> HomeScreen(
@@ -277,6 +289,30 @@ private fun TabBar(current: Tab, hazeState: HazeState, modifier: Modifier = Modi
 
 @Composable
 private fun Onboarding(onDone: () -> Unit) {
+    var step by remember { mutableIntStateOf(0) }
+    if (step == 1) {
+        BackHandler { step = 0 }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            LargeTitle(tr("How free apps earn", "ফ্রি অ্যাপ কীভাবে আয় করে"))
+            Text(
+                tr("Four facts, so you know what Unseen stops.", "চারটা কথা, যাতে বুঝতে পারেন Unseen কী থামায়।"),
+                color = Label2,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(24.dp))
+            EarnPoints()
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(tr("Get started", "শুরু করুন"), onDone)
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -287,20 +323,24 @@ private fun Onboarding(onDone: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         DotText("UNSEEN", dot = 6.dp)
         Spacer(Modifier.height(12.dp))
-        LargeTitle("Welcome to Unseen")
-        Text("Apps can't watch what they can't see.", color = Label2, fontSize = 15.sp)
+        LargeTitle(tr("Welcome to Unseen", "Unseen-এ স্বাগতম"))
+        Text(tr("Apps can't watch what they can't see.", "যা দেখা যায় না, অ্যাপ তা নজরে রাখতে পারে না।"), color = Label2, fontSize = 15.sp)
         Spacer(Modifier.height(28.dp))
         IosGroup {
-            WelcomePoint("Blocks trackers, ads and scam sites", "Inside all your apps, without turning off any permission. Your apps keep working.")
+            WelcomePoint(
+                if (Edition.adBlocking) tr("Blocks trackers, ads and scam sites", "ট্র্যাকার, বিজ্ঞাপন আর প্রতারণার সাইট আটকায়")
+                else tr("Blocks trackers and scam sites", "ট্র্যাকার আর প্রতারণার সাইট আটকায়"),
+                tr("Inside all your apps, without turning off any permission. Your apps keep working.", "সব অ্যাপের ভেতরে, কোনো পারমিশন বন্ধ না করেই। অ্যাপগুলো ঠিকমতো চলে।"),
+            )
             IosHairline(36.dp)
-            WelcomePoint("Nothing leaves your phone", "Unseen works on your phone only. No account, no servers, no ads.")
+            WelcomePoint(tr("Nothing leaves your phone", "কিছুই ফোনের বাইরে যায় না"), tr("Unseen works on your phone only. No account, no servers, no ads.", "Unseen শুধু আপনার ফোনেই কাজ করে। কোনো অ্যাকাউন্ট, সার্ভার বা বিজ্ঞাপন নেই।"))
             IosHairline(36.dp)
-            WelcomePoint("You'll see a key icon at the top", "Android shows it whenever an app filters your connections. Here, it simply means Unseen is protecting you.")
+            WelcomePoint(tr("You'll see a key icon at the top", "ওপরে একটা চাবির চিহ্ন দেখবেন"), tr("Android shows it whenever an app filters your connections. Here, it simply means Unseen is protecting you.", "কোনো অ্যাপ সংযোগ ফিল্টার করলে Android এটা দেখায়। এখানে এর মানে শুধু Unseen আপনাকে সুরক্ষা দিচ্ছে।"))
             IosHairline(36.dp)
-            WelcomePoint("Banking apps keep working", "bKash, Nagad and Rocket are left out from the start, because they won't open while any filter like Unseen is on.")
+            WelcomePoint(tr("Banking apps keep working", "ব্যাংকিং অ্যাপ চলতে থাকে"), tr("bKash, Nagad and Rocket are left out from the start, because they won't open while any filter like Unseen is on.", "bKash, Nagad আর Rocket শুরু থেকেই বাদ রাখা, কারণ Unseen-এর মতো ফিল্টার চালু থাকলে এগুলো খোলে না।"))
         }
         Spacer(Modifier.height(24.dp))
-        PrimaryButton("Get started", onDone)
+        PrimaryButton(tr("Next", "পরের ধাপ"), { step = 1 })
     }
 }
 
@@ -473,7 +513,7 @@ private fun HomeScreen(
                         Spacer(Modifier.height(14.dp))
                         Row {
                             MiniStat("%,d".format(today.trackers), tr("Trackers"), Modifier.weight(1f))
-                            MiniStat("%,d".format(today.ads), tr("Ads"), Modifier.weight(1f))
+                            if (Edition.adBlocking) MiniStat("%,d".format(today.ads), tr("Ads"), Modifier.weight(1f))
                             MiniStat("%,d".format(today.scams), tr("Scam sites"), Modifier.weight(1f), if (today.scams > 0) Danger else Fg)
                         }
                         Spacer(Modifier.height(14.dp))
@@ -572,6 +612,17 @@ private fun HomeScreen(
                         Spacer(Modifier.width(12.dp))
                         PillButton(tr("Share"), onShare, background = Elevated)
                     }
+                }
+                IosHairline()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { onOpenPage("earn") }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tr("Why apps send this, and what it's used for", "অ্যাপ কেন এসব পাঠায়, আর কী কাজে লাগে"), color = AccentSoft, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Chevron()
                 }
             }
 
@@ -1407,6 +1458,7 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
     val lockdown by UnseenVpnService.lockdown.collectAsStateWithLifecycle()
 
     var blockAds by remember { mutableStateOf(Prefs.blockAds(context)) }
+    var fullTraffic by remember { mutableStateOf(Prefs.fullTraffic(context)) }
     var blockScams by remember { mutableStateOf(Prefs.blockScams(context)) }
     var blockGambling by remember { mutableStateOf(Prefs.blockGambling(context)) }
     var blockMaker by remember { mutableStateOf(Prefs.blockMakerTracking(context)) }
@@ -1556,9 +1608,11 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             IosSectionHeader(tr("What to block"))
             IosGroup {
                 IosSwitchRow(tr("Trackers"), "Always on. ${Blocklist.sizeOf(Category.TRACKER)} tracker services inside apps.", checked = true, enabled = false) { }
-                IosHairline()
-                IosSwitchRow("Ads", listInfo(Blocklist.sizeOf(Category.AD), "ad and malware sites"), blockAds) { on ->
-                    toggle(on, "Ad blocking") { Prefs.setBlockAds(context, it); blockAds = it }
+                if (Edition.adBlocking) {
+                    IosHairline()
+                    IosSwitchRow(tr("Ads"), listInfo(Blocklist.sizeOf(Category.AD), "ad and malware sites"), blockAds) { on ->
+                        toggle(on, "Ad blocking") { Prefs.setBlockAds(context, it); blockAds = it }
+                    }
                 }
                 IosHairline()
                 IosSwitchRow(
@@ -1770,6 +1824,36 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                     )
                 }
             }
+
+            IosSectionHeader(tr("Experimental", "পরীক্ষামূলক"))
+            IosGroup {
+                IosSwitchRow(
+                    tr("Full traffic mode", "পুরো ট্রাফিক মোড"),
+                    tr(
+                        "See every connection each app makes, also without a lookup. Can slow the internet. If connections stop getting through, it turns itself off.",
+                        "প্রতিটা অ্যাপ কোথায় কোথায় যুক্ত হয় দেখুন, লুকআপ ছাড়া হলেও। ইন্টারনেট একটু ধীর হতে পারে। সংযোগ না গেলে নিজে থেকেই বন্ধ হয়ে যায়।",
+                    ),
+                    fullTraffic,
+                ) { on ->
+                    Prefs.setFullTraffic(context, on)
+                    fullTraffic = on
+                    if (!on) io.github.abusaeedbd.unseen.traffic.Connections.clear()
+                    actions.appSettingsChanged()
+                }
+                if (fullTraffic) {
+                    IosHairline()
+                    IosRow(onClick = { onOpenPage("connections") }, trailing = { Chevron() }) {
+                        Text(tr("Connections today", "আজকের সংযোগ"), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(tr("Which app connected where", "কোন অ্যাপ কোথায় যুক্ত হয়েছে"), color = Label2, fontSize = 12.sp)
+                    }
+                }
+            }
+            IosFooter(
+                tr(
+                    "IPv4 only for now. Stays on your phone: Unseen makes each connection itself, nothing is sent anywhere else.",
+                    "আপাতত শুধু IPv4। সব ফোনেই থাকে: Unseen নিজেই প্রতিটা সংযোগ তৈরি করে, অন্য কোথাও কিছু পাঠায় না।",
+                ),
+            )
         }
 
         // Night block
@@ -1976,7 +2060,28 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                     )
+                    Text(
+                        tr("© 2026 Abu Saeed. Free software under GPL-3.0. Official builds only from github.com/Abusaeed-bd/Unseen."),
+                        color = Label2,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
                 }
+            }
+            IosGroup {
+                SettingsMenuRow(
+                    title = tr("Source code and official builds"),
+                    subtitle = "github.com/Abusaeed-bd/Unseen",
+                    icon = R.drawable.ic_link,
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Abusaeed-bd/Unseen/releases"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (e: Exception) { }
+                    },
+                )
             }
         }
     }
