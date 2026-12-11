@@ -11,8 +11,10 @@
 - Trackers reached without a lookup are cut by their website name (TLS SNI) and counted as
   blocked. "Block internet" and Night block also stop these connections now.
 - DNS sent to any server (not only Unseen's) is checked like any other lookup.
-- Safety net: if apps keep trying but nothing gets through while the phone is online, the
-  mode turns itself off and goes back to normal blocking.
+- Safety net: if apps keep trying but nothing gets through for two minutes while the phone is
+  online, and Unseen itself can still reach the internet, the mode turns itself off and goes
+  back to normal blocking. (The first test build turned it off after one bad minute, also
+  when the Wi-Fi itself had no internet.)
 - IPv6 keeps going out directly for now. The Export report has counts per app (no server
   names).
 
