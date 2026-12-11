@@ -189,6 +189,7 @@ class UnseenVpnService : VpnService() {
     @Volatile private var engine: TrafficEngine? = null
     private var watchOpened = 0
     private var watchConnected = 0
+    private var badMinutes = 0
 
     private fun isNight(): Boolean {
         val now = java.time.LocalTime.now()
@@ -881,11 +882,39 @@ class UnseenVpnService : VpnService() {
         val newConnected = connected - watchConnected
         watchOpened = opened
         watchConnected = connected
-        if (newOpened >= 15 && newConnected == 0 && underlyingNetworkWorks()) {
-            Prefs.setFullTraffic(this, false)
-            EventLog.add(this, "Full traffic mode turned itself off: connections weren't getting through", warning = true)
-            establish()
+        if (newOpened < 15 || newConnected > 0 || !underlyingNetworkWorks()) {
+            badMinutes = 0
+            return
         }
+        // Two bad minutes in a row, and then only if Unseen itself can still reach the
+        // internet. If it can't either, the network is down (Wi-Fi without internet, for
+        // example) and turning the mode off would not help.
+        if (++badMinutes < 2) return
+        badMinutes = 0
+        workers.execute {
+            if (!internetReachableDirectly()) return@execute
+            handler.post {
+                if (!fullTraffic || engine !== eng) return@post
+                Prefs.setFullTraffic(this, false)
+                EventLog.add(this, "Full traffic mode turned itself off: connections weren't getting through", warning = true)
+                establish()
+            }
+        }
+    }
+
+    /** Unseen's own connections skip the filter, so this tests the network itself. */
+    private fun internetReachableDirectly(): Boolean {
+        for (host in listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")) {
+            try {
+                java.net.Socket().use { s ->
+                    s.connect(InetSocketAddress(InetAddress.getByName(host), 443), 3000)
+                    return true
+                }
+            } catch (e: IOException) {
+                // Try the next one.
+            }
+        }
+        return false
     }
 
     @Suppress("DEPRECATION")
