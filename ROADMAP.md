@@ -30,8 +30,9 @@ then released by removing `(draft)`.
 - GPL-3.0 license, copyright notices, official-build fingerprint
 
 ## Next
-- Full traffic mode: IPv6, speed check on real phones, then on by choice for everyone
-- Google Play listing for the play edition (VPN declaration, privacy policy, store text)
+- Full traffic mode: speed check on real phones (IPv6 added 11 Dec), then on by choice for everyone
+- Google Play: texts and form answers are ready in docs/play; needs a developer account,
+  graphics, two short videos and a closed test
 
 ## Later / parked
 - Scam-caller warnings (needs a reliable number list first)

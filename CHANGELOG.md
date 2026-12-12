@@ -15,8 +15,9 @@
   online, and Unseen itself can still reach the internet, the mode turns itself off and goes
   back to normal blocking. (The first test build turned it off after one bad minute, also
   when the Wi-Fi itself had no internet.)
-- IPv6 keeps going out directly for now. The Export report has counts per app (no server
-  names).
+- IPv6 too, when your network has it (on networks without IPv6 nothing changes). Addresses
+  from IPv6 lookups (AAAA) are matched to names like IPv4 ones. The Export report has counts
+  per app (no server names).
 
 **How free apps earn**
 - A second welcome step and a page from Overview ("Why apps send this") with four plain facts:
@@ -30,6 +31,12 @@
 - play (for Google Play, whose rules don't allow blocking other apps' ads): the same app
   without ad blocking; the Ads switch, the Ads count and the ad check in the safety score
   are hidden. Built as an app bundle (`unseen-play-bundle`) for Play Console.
+
+**Google Play preparation**
+- `docs/privacy-policy.md` (and a Bengali copy): what stays on the phone and what leaves it,
+  linked from Settings → About → Privacy policy.
+- `docs/play/`: store listing texts (English and Bengali), answers for the VpnService
+  declaration, Data safety and permission forms, video scripts, and a publishing checklist.
 
 **License**
 - Unseen is now free software under GPL-3.0 (LICENSE). Copyright notice in every source file

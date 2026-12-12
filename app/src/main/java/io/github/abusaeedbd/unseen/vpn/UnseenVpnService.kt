@@ -113,6 +113,8 @@ class UnseenVpnService : VpnService() {
 
         private const val TUN_ADDRESS = "10.111.222.2"
         private const val DNS_ADDRESS = "10.111.222.1"
+        // Private (fd00::/8) IPv6 address for the interface in full traffic mode.
+        private const val TUN_ADDRESS6 = "fd5e:7e1d:4c2a:1::2"
         private val UPSTREAM_DNS = listOf("1.1.1.1", "8.8.8.8")
         private const val UPSTREAM_TIMEOUT_MS = 4000
 
@@ -440,8 +442,19 @@ class UnseenVpnService : VpnService() {
         encryptedDns = Prefs.encryptedDns(this)
         cnameCheck = Prefs.cnameCheck(this)
         fullTraffic = Prefs.fullTraffic(this)
-        // Full traffic mode: all IPv4 traffic comes in. IPv6 keeps going out directly.
-        if (fullTraffic) builder.addRoute("0.0.0.0", 0)
+        // Full traffic mode: all IPv4 traffic comes in, and IPv6 too when the network has it.
+        // (On a network without IPv6, giving apps an IPv6 route would only make them wait.)
+        if (fullTraffic) {
+            builder.addRoute("0.0.0.0", 0)
+            if (underlyingHasIpv6()) {
+                try {
+                    builder.addAddress(TUN_ADDRESS6, 64)
+                    builder.addRoute("::", 0)
+                } catch (e: IllegalArgumentException) {
+                    // Some phones refuse IPv6 on the interface; IPv6 then goes out directly.
+                }
+            }
+        }
 
         // Our own traffic (list downloads, upstream DNS) must not loop back into the VPN.
         val skip = Prefs.pausedApps(this) + packageName
@@ -792,7 +805,7 @@ class UnseenVpnService : VpnService() {
         if (!fullTraffic) return
         try {
             val name = DnsMessage.parseQuery(query)?.name ?: return
-            Connections.rememberLookup(name, DnsAnswer.ipv4Addresses(answer).filter { it != "0.0.0.0" })
+            Connections.rememberLookup(name, DnsAnswer.addresses(answer).filter { it != "0.0.0.0" && it != "0:0:0:0:0:0:0:0" })
         } catch (e: Exception) {
             // Only for display.
         }
@@ -915,6 +928,23 @@ class UnseenVpnService : VpnService() {
             }
         }
         return false
+    }
+
+    /** True when the network the phone uses has a public IPv6 address. */
+    @Suppress("DEPRECATION")
+    private fun underlyingHasIpv6(): Boolean = try {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks.any { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@any false
+            if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@any false
+            cm.getLinkProperties(n)?.linkAddresses?.any { la ->
+                val a = la.address
+                a is java.net.Inet6Address && !a.isLinkLocalAddress && !a.isSiteLocalAddress && !a.isLoopbackAddress &&
+                    (a.address[0].toInt() and 0xFE) != 0xFC   // not a private fd00::/8 address
+            } == true
+        }
+    } catch (e: Exception) {
+        false
     }
 
     @Suppress("DEPRECATION")

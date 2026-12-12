@@ -60,8 +60,14 @@ class TrafficEngineTest {
     }
 
     private fun assertValidChecksums(p: ByteArray) {
-        assertEquals("ip checksum", 0, Packets.checksum(p, 0, 20, 0L))
         var pseudo = 0L
+        if ((p[0].toInt() shr 4) and 0xF == 6) {
+            for (i in 8 until 40 step 2) pseudo += Packets.u16(p, i)
+            pseudo += (p[6].toInt() and 0xFF) + (p.size - 40)
+            assertEquals("transport checksum", 0, Packets.checksum(p, 40, p.size - 40, pseudo))
+            return
+        }
+        assertEquals("ip checksum", 0, Packets.checksum(p, 0, 20, 0L))
         for (i in 12 until 20 step 2) pseudo += Packets.u16(p, i)
         pseudo += (p[9].toInt() and 0xFF) + (p.size - 20)
         assertEquals("transport checksum", 0, Packets.checksum(p, 20, p.size - 20, pseudo))
@@ -159,6 +165,90 @@ class TrafficEngineTest {
         send(tcp(server.localPort, 40003, seq, ours, Packets.ACK or Packets.FIN))
         assertArrayEquals(payload, received.poll(5, TimeUnit.SECONDS))
         server.close()
+    }
+
+    private val app6 = java.net.InetAddress.getByName("fd5e:7e1d:4c2a:1::2").address
+    private val local6 = java.net.InetAddress.getByName("::1").address
+
+    private fun hasIpv6Loopback(): Boolean = try {
+        ServerSocket(0, 1, java.net.InetAddress.getByName("::1")).close(); true
+    } catch (e: Exception) { false }
+
+    @Test
+    fun ipv6TcpEcho() {
+        org.junit.Assume.assumeTrue(hasIpv6Loopback())
+        val server = ServerSocket(0, 5, java.net.InetAddress.getByName("::1"))
+        thread {
+            server.accept().use { c ->
+                val b = ByteArray(4)
+                var n = 0
+                while (n < 4) n += c.getInputStream().read(b, n, 4 - n)
+                c.getOutputStream().write(b)
+                c.shutdownOutput()
+                while (c.getInputStream().read() >= 0) { }
+            }
+        }
+        val port = server.localPort
+        send(Packets.tcp(app6, local6, 41000, port, 77, 0, Packets.SYN, 65535, mss = 1440))
+        val (synAck, raw0) = next { it.has(Packets.SYN) }
+        assertEquals(6, (raw0[0].toInt() shr 4) and 0xF)
+        assertEquals(1440, synAck.mss)
+        val ours = (synAck.seq + 1) and 0xFFFFFFFFL
+        send(Packets.tcp(app6, local6, 41000, port, 78, ours, Packets.ACK, 65535))
+        val d = "v6!!".toByteArray()
+        send(Packets.tcp(app6, local6, 41000, port, 78, ours, Packets.ACK or Packets.PSH, 65535, d, 0, d.size))
+        val (data, raw) = next { it.payloadLength > 0 }
+        assertEquals("v6!!", String(raw, data.payloadOffset, data.payloadLength))
+        server.close()
+    }
+
+    @Test
+    fun ipv6UdpEcho() {
+        org.junit.Assume.assumeTrue(hasIpv6Loopback())
+        val server = DatagramSocket(0, java.net.InetAddress.getByName("::1"))
+        thread {
+            val b = ByteArray(1500)
+            val p = DatagramPacket(b, b.size)
+            server.receive(p)
+            server.send(DatagramPacket(b, p.length, p.socketAddress))
+        }
+        send(Packets.udp(app6, local6, 50001, server.localPort, "hi6".toByteArray()))
+        val (ip, raw) = next { it.protocol == Packets.UDP }
+        assertEquals("hi6", String(raw, ip.payloadOffset, ip.payloadLength))
+        server.close()
+    }
+
+    /** Runs everywhere: IPv6 packets in and out of the engine, even without IPv6 on this computer. */
+    @Test
+    fun ipv6FailedConnectGetsIpv6Reset() {
+        send(Packets.tcp(app6, local6, 41001, 9, 500, 0, Packets.SYN, 65535, mss = 1440))
+        val (rst, raw) = next(20_000) { true }
+        assertEquals(6, (raw[0].toInt() shr 4) and 0xF)
+        assertTrue(rst.has(Packets.RST))
+        assertEquals(501L, rst.ack)
+        assertArrayEquals(local6, rst.src)
+        assertArrayEquals(app6, rst.dst)
+        assertEquals(9, rst.srcPort)
+        assertEquals(41001, rst.dstPort)
+    }
+
+    @Test
+    fun ipv6PacketsRoundTrip() {
+        val data = "hello six".toByteArray()
+        val p = Packets.tcp(app6, local6, 1234, 443, 10, 20, Packets.ACK or Packets.PSH, 1000, data, 0, data.size)
+        assertValidChecksums(p)
+        val ip = Packets.parse(p, p.size)!!
+        assertEquals(Packets.TCP, ip.protocol)
+        assertEquals(1234, ip.srcPort)
+        assertEquals(443, ip.dstPort)
+        assertEquals(10L, ip.seq)
+        assertEquals("hello six", String(p, ip.payloadOffset, ip.payloadLength))
+        val u = Packets.udp(local6, app6, 53, 5555, data)
+        assertValidChecksums(u)
+        val ui = Packets.parse(u, u.size)!!
+        assertEquals(Packets.UDP, ui.protocol)
+        assertEquals(data.size, ui.payloadLength)
+        assertEquals("0:0:0:0:0:0:0:1", Packets.ipString(local6))
     }
 
     @Test

@@ -21,6 +21,7 @@ object DnsAnswer {
     private const val HEADER = 12
     private const val TYPE_CNAME = 5
     private const val TYPE_A = 1
+    private const val TYPE_AAAA = 28
 
     /** Every name the answer says the question is an alias for, in order. Empty if none or unreadable. */
     fun cnameTargets(msg: ByteArray): List<String> {
@@ -51,8 +52,11 @@ object DnsAnswer {
         }
     }
 
-    /** Every IPv4 address (A record) in the answer, as "1.2.3.4". Empty if none or unreadable. */
-    fun ipv4Addresses(msg: ByteArray): List<String> {
+    /**
+     * Every address (A and AAAA records) in the answer, as text in the same form as
+     * Packets.ipString. Empty if none or unreadable.
+     */
+    fun addresses(msg: ByteArray): List<String> {
         if (msg.size < HEADER) return emptyList()
         val qd = DnsMessage.u16(msg, 4)
         val an = DnsMessage.u16(msg, 6)
@@ -73,6 +77,8 @@ object DnsAnswer {
                 if (rdStart + rdLength > msg.size) return out
                 if (type == TYPE_A && rdLength == 4) {
                     out.add((0 until 4).joinToString(".") { (msg[rdStart + it].toInt() and 0xFF).toString() })
+                } else if (type == TYPE_AAAA && rdLength == 16) {
+                    java.net.InetAddress.getByAddress(msg.copyOfRange(rdStart, rdStart + 16)).hostAddress?.let { out.add(it) }
                 }
                 p = rdStart + rdLength
             }

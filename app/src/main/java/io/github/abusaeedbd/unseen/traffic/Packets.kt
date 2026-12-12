@@ -10,7 +10,7 @@
 package io.github.abusaeedbd.unseen.traffic
 
 /**
- * IPv4 + TCP/UDP packets for full traffic mode. Pure Kotlin, so the whole engine can be
+ * IPv4/IPv6 + TCP/UDP packets for full traffic mode. Pure Kotlin, so the whole engine can be
  * tested on a computer with real sockets.
  */
 object Packets {
@@ -57,17 +57,37 @@ object Packets {
         fun has(flag: Int) = flags and flag != 0
     }
 
-    /** Reads an IPv4 TCP or UDP packet; null for anything else (IPv6, ICMP, fragments, junk). */
+    /**
+     * Reads an IPv4 or IPv6 TCP/UDP packet; null for anything else (ICMP, fragments, IPv6
+     * extension headers, junk).
+     */
     fun parse(buf: ByteArray, length: Int): Ip? {
         if (length < 20) return null
-        if ((buf[0].toInt() shr 4) and 0xF != 4) return null
-        val ihl = (buf[0].toInt() and 0x0F) * 4
-        if (ihl < 20 || length < ihl) return null
-        if (u16(buf, 6) and 0x3FFF != 0) return null   // fragments
-        val total = minOf(u16(buf, 2), length)
-        val protocol = buf[9].toInt() and 0xFF
-        val src = buf.copyOfRange(12, 16)
-        val dst = buf.copyOfRange(16, 20)
+        val ihl: Int
+        val total: Int
+        val protocol: Int
+        val src: ByteArray
+        val dst: ByteArray
+        when ((buf[0].toInt() shr 4) and 0xF) {
+            4 -> {
+                ihl = (buf[0].toInt() and 0x0F) * 4
+                if (ihl < 20 || length < ihl) return null
+                if (u16(buf, 6) and 0x3FFF != 0) return null   // fragments
+                total = minOf(u16(buf, 2), length)
+                protocol = buf[9].toInt() and 0xFF
+                src = buf.copyOfRange(12, 16)
+                dst = buf.copyOfRange(16, 20)
+            }
+            6 -> {
+                if (length < 40) return null
+                ihl = 40
+                total = minOf(40 + u16(buf, 4), length)
+                protocol = buf[6].toInt() and 0xFF
+                src = buf.copyOfRange(8, 24)
+                dst = buf.copyOfRange(24, 40)
+            }
+            else -> return null
+        }
         when (protocol) {
             TCP -> {
                 if (total < ihl + 20) return null
@@ -112,10 +132,11 @@ object Packets {
         payload: ByteArray? = null, offset: Int = 0, length: Int = 0, mss: Int = 0,
     ): ByteArray {
         val tcpHeader = if (mss > 0) 24 else 20
-        val total = 20 + tcpHeader + length
+        val hl = headerLength(src)
+        val total = hl + tcpHeader + length
         val p = ByteArray(total)
         ipHeader(p, total, TCP, src, dst)
-        val t = 20
+        val t = hl
         put16(p, t, srcPort)
         put16(p, t + 2, dstPort)
         put32(p, t + 4, seq and 0xFFFFFFFFL)
@@ -127,25 +148,37 @@ object Packets {
             p[t + 20] = 2; p[t + 21] = 4; put16(p, t + 22, mss)
         }
         if (length > 0) System.arraycopy(payload!!, offset, p, t + tcpHeader, length)
-        put16(p, t + 16, transportChecksum(p, TCP, tcpHeader + length))
+        put16(p, t + 16, transportChecksum(p, TCP, hl, tcpHeader + length))
         return p
     }
 
     /** Builds an IPv4 + UDP packet, with its checksum. */
     fun udp(src: ByteArray, dst: ByteArray, srcPort: Int, dstPort: Int, payload: ByteArray, length: Int = payload.size): ByteArray {
-        val total = 28 + length
+        val hl = headerLength(src)
+        val total = hl + 8 + length
         val p = ByteArray(total)
         ipHeader(p, total, UDP, src, dst)
-        put16(p, 20, srcPort)
-        put16(p, 22, dstPort)
-        put16(p, 24, 8 + length)
-        System.arraycopy(payload, 0, p, 28, length)
-        val c = transportChecksum(p, UDP, 8 + length)
-        put16(p, 26, if (c == 0) 0xFFFF else c)
+        put16(p, hl, srcPort)
+        put16(p, hl + 2, dstPort)
+        put16(p, hl + 4, 8 + length)
+        System.arraycopy(payload, 0, p, hl + 8, length)
+        val c = transportChecksum(p, UDP, hl, 8 + length)
+        put16(p, hl + 6, if (c == 0) 0xFFFF else c)
         return p
     }
 
+    fun headerLength(address: ByteArray) = if (address.size == 16) 40 else 20
+
     private fun ipHeader(p: ByteArray, total: Int, protocol: Int, src: ByteArray, dst: ByteArray) {
+        if (src.size == 16) {
+            p[0] = 0x60
+            put16(p, 4, total - 40)
+            p[6] = protocol.toByte()
+            p[7] = 64
+            System.arraycopy(src, 0, p, 8, 16)
+            System.arraycopy(dst, 0, p, 24, 16)
+            return
+        }
         p[0] = 0x45
         put16(p, 2, total)
         put16(p, 6, 0x4000)
@@ -156,13 +189,14 @@ object Packets {
         put16(p, 10, checksum(p, 0, 20, 0L))
     }
 
-    /** TCP/UDP checksum over the pseudo-header and segment starting at byte 20. */
-    private fun transportChecksum(p: ByteArray, protocol: Int, length: Int): Int {
+    /** TCP/UDP checksum over the pseudo-header and the segment starting at [hl]. */
+    private fun transportChecksum(p: ByteArray, protocol: Int, hl: Int, length: Int): Int {
         var pseudo = 0L
-        for (i in 12 until 20 step 2) pseudo += u16(p, i)
+        if (hl == 40) for (i in 8 until 40 step 2) pseudo += u16(p, i)
+        else for (i in 12 until 20 step 2) pseudo += u16(p, i)
         pseudo += protocol
         pseudo += length
-        return checksum(p, 20, length, pseudo)
+        return checksum(p, hl, length, pseudo)
     }
 
     fun checksum(b: ByteArray, offset: Int, length: Int, initial: Long): Int {
@@ -175,7 +209,10 @@ object Packets {
         return sum.inv().toInt() and 0xFFFF
     }
 
-    fun ipString(b: ByteArray): String = (0 until 4).joinToString(".") { (b[it].toInt() and 0xFF).toString() }
+    /** "1.2.3.4" or Java's IPv6 text form; [io.github.abusaeedbd.unseen.dns.DnsAnswer] uses the same. */
+    fun ipString(b: ByteArray): String =
+        if (b.size == 4) (0 until 4).joinToString(".") { (b[it].toInt() and 0xFF).toString() }
+        else java.net.InetAddress.getByAddress(b).hostAddress ?: ""
 }
 
 /** Reads the website name (SNI) from the first message of a TLS connection, or null. */

@@ -167,6 +167,7 @@ class TrafficEngine(private val host: Host) {
         var rcvNxt = 0L               // next byte we expect from the app
         var appWindow = 65535
         var appMss = 536
+        var ourMss = MSS
         val toRemote = ArrayDeque<ByteBuffer>()
         var pendingBytes = 0
         val unacked = ByteQueue()     // bytes sent to the app, not yet acknowledged
@@ -244,7 +245,9 @@ class TrafficEngine(private val host: Host) {
         }
         val s = TcpSession(key, flow)
         s.rcvNxt = (ip.seq + 1) and MASK
-        s.appMss = if (ip.mss in 1..MSS) ip.mss else if (ip.mss > MSS) MSS else 536
+        val ourMss = if (ip.dst.size == 16) MSS6 else MSS
+        s.ourMss = ourMss
+        s.appMss = if (ip.mss in 1..ourMss) ip.mss else if (ip.mss > ourMss) ourMss else 536
         s.appWindow = ip.window
         s.ourIsn = Random.nextLong(0, 0xFFFFFFFFL)
         try {
@@ -278,7 +281,7 @@ class TrafficEngine(private val host: Host) {
 
     private fun sendSynAck(s: TcpSession) {
         val f = s.flow
-        host.write(Packets.tcp(f.dst, f.src, f.dstPort, f.srcPort, s.ourIsn, s.rcvNxt, Packets.SYN or Packets.ACK, WINDOW, mss = MSS))
+        host.write(Packets.tcp(f.dst, f.src, f.dstPort, f.srcPort, s.ourIsn, s.rcvNxt, Packets.SYN or Packets.ACK, WINDOW, mss = s.ourMss))
     }
 
     private fun onAck(s: TcpSession, ip: Packets.Ip) {
@@ -515,6 +518,7 @@ class TrafficEngine(private val host: Host) {
 
     companion object {
         const val MSS = 1460
+        const val MSS6 = 1440
         const val WINDOW = 65535
         private const val MASK = 0xFFFFFFFFL
         private const val MAX_PENDING = 512 * 1024

@@ -2070,6 +2070,21 @@ private fun SettingsScreen(actions: ScreenActions, onOpenPage: (String) -> Unit,
             }
             IosGroup {
                 SettingsMenuRow(
+                    title = tr("Privacy policy", "প্রাইভেসি পলিসি"),
+                    subtitle = tr("What stays on your phone, and what doesn't", "কী ফোনে থাকে, আর কী থাকে না"),
+                    icon = R.drawable.ic_set_data,
+                    onClick = {
+                        val page = if (Lang.bn) "privacy-policy.bn.md" else "privacy-policy.md"
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Abusaeed-bd/Unseen/blob/main/docs/$page"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (e: Exception) { }
+                    },
+                )
+                IosHairline()
+                SettingsMenuRow(
                     title = tr("Source code and official builds"),
                     subtitle = "github.com/Abusaeed-bd/Unseen",
                     icon = R.drawable.ic_link,
