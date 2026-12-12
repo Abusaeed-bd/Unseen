@@ -192,6 +192,7 @@ class UnseenVpnService : VpnService() {
     private var watchOpened = 0
     private var watchConnected = 0
     private var badMinutes = 0
+    private var lastTrafficRestart = 0L
 
     private fun isNight(): Boolean {
         val now = java.time.LocalTime.now()
@@ -904,12 +905,21 @@ class UnseenVpnService : VpnService() {
         // example) and turning the mode off would not help.
         if (++badMinutes < 2) return
         badMinutes = 0
+        val details = "${newOpened} tried, ${eng.tcpFailed.get()} failed in total" +
+            (eng.lastError?.let { ", last error: " + it.take(80) } ?: "")
         workers.execute {
             if (!internetReachableDirectly()) return@execute
             handler.post {
                 if (!fullTraffic || engine !== eng) return@post
-                Prefs.setFullTraffic(this, false)
-                EventLog.add(this, "Full traffic mode turned itself off: connections weren't getting through", warning = true)
+                val now = System.currentTimeMillis()
+                if (now - lastTrafficRestart > 30 * 60_000L) {
+                    // First time: start the mode afresh once, which often clears it.
+                    lastTrafficRestart = now
+                    EventLog.add(this, "Full traffic mode restarted: connections weren't getting through ($details)", warning = false)
+                } else {
+                    Prefs.setFullTraffic(this, false)
+                    EventLog.add(this, "Full traffic mode turned itself off: connections weren't getting through ($details)", warning = true)
+                }
                 establish()
             }
         }

@@ -20,6 +20,7 @@ import io.github.abusaeedbd.unseen.R
 import io.github.abusaeedbd.unseen.data.AppNames
 import io.github.abusaeedbd.unseen.data.EventLog
 import io.github.abusaeedbd.unseen.data.Prefs
+import io.github.abusaeedbd.unseen.data.LinkChecker
 import io.github.abusaeedbd.unseen.data.ScamText
 import io.github.abusaeedbd.unseen.dns.Blocklist
 import io.github.abusaeedbd.unseen.ui.LinkCheckActivity
@@ -59,11 +60,12 @@ class ScamWatchService : NotificationListenerService() {
             try {
                 Blocklist.awaitLoaded(3)
                 var warning = ScamText.check(text) { Blocklist.categoryOf(it) } ?: return@execute
-                // An app's own notifications (bank, telecom, shop offers) are full of "bonus",
-                // "congratulations" and "verify your account". Scams arrive as messages, so for
-                // other apps only a scam link counts.
+                // An app's own notifications (bank, telecom, shop offers, AI and work chats) are
+                // full of "bonus", "verify your account" and technical addresses. Scams arrive as
+                // messages, so for other apps only a link already on a scam list counts; the
+                // "looks suspicious" signs are kept for messages.
                 if (!isMessaging(n.packageName)) {
-                    if (ScamText.Kind.BAD_LINK !in warning.kinds) return@execute
+                    if (warning.linkVerdict?.level != LinkChecker.Level.DANGEROUS) return@execute
                     warning = warning.copy(kinds = setOf(ScamText.Kind.BAD_LINK))
                 }
                 warn(n.packageName, text, warning)

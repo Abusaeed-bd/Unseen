@@ -19,6 +19,17 @@
   from IPv6 lookups (AAAA) are matched to names like IPv4 ones. The Export report has counts
   per app (no server names).
 
+**From the 12 Dec report**
+- Scam warnings: outside messaging apps (for example in Claude), only a link that is on a
+  scam list warns now. The "looks suspicious" signs (an unfamiliar long address, a brand name
+  in the wrong place) only count in messages, where scams arrive. Two more false warnings in
+  the Claude app led to this.
+- Full traffic mode: when connections stop getting through, it first restarts itself once;
+  only if it happens again within 30 minutes does it turn off. The activity log now says how
+  many connections were tried and the last error, so the cause can be found.
+- Named more servers seen in Chrome: WordPress.com Stats, Quantcast, Akamai mPulse,
+  BuySellAds, Conductrics, Salesforce Commerce Cloud, Vidoomy.
+
 **How free apps earn**
 - A second welcome step and a page from Overview ("Why apps send this") with four plain facts:
   ads, built-in tracking code, the advertising ID (and how to delete it), and that you can
