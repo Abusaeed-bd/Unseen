@@ -119,6 +119,9 @@ object ExportReport {
                 put("plainWhileRestingSinceStart", io.github.abusaeedbd.unseen.dns.DohClient.whileResting.get())
                 put("lastError", io.github.abusaeedbd.unseen.dns.DohClient.lastError ?: JSONObject.NULL)
                 put("restingNow", io.github.abusaeedbd.unseen.dns.DohClient.resting())
+                put("errorCounts", JSONObject().apply {
+                    io.github.abusaeedbd.unseen.dns.DohClient.errorSummary().forEach { (k, v) -> put(k, v) }
+                })
             })
             put("usageAccess", PermissionAudit.hasUsageAccess(context))
             put(
@@ -132,6 +135,11 @@ object ExportReport {
             val stoppedAt = Prefs.stoppedByPhoneAt(context)
             put("lastStoppedByPhone", if (stoppedAt == 0L) JSONObject.NULL else iso.format(Instant.ofEpochMilli(stoppedAt).atZone(zone)))
             put("lastStoppedMinutes", Prefs.stoppedByPhoneMinutes(context))
+        })
+        // Unseen's own processor time since it started, to judge battery use (compare with uptime).
+        report.put("processUse", JSONObject().apply {
+            put("cpuMs", android.os.Process.getElapsedCpuTime())
+            put("uptimeMs", android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
         })
         report.put("lists", JSONObject().apply {
             put("trackers", Blocklist.sizeOf(Category.TRACKER))

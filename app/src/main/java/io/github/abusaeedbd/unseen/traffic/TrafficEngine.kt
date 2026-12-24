@@ -77,6 +77,15 @@ class TrafficEngine(private val host: Host) {
     val udpFlows = AtomicInteger()
     val refused = AtomicInteger()
     val cutByName = AtomicInteger()
+    /** Different servers apps tried to reach since the last [takeDistinctDestinations] (capped). */
+    private val destinationsSince = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    /** How many different servers apps tried to reach since the last call; starts counting afresh. */
+    fun takeDistinctDestinations(): Int {
+        val n = destinationsSince.size
+        destinationsSince.clear()
+        return n
+    }
+
     @Volatile var sessionsNow = 0
         private set
     @Volatile var lastError: String? = null
@@ -236,6 +245,7 @@ class TrafficEngine(private val host: Host) {
     private fun openTcp(key: String, ip: Packets.Ip) {
         val flow = Flow(Packets.TCP, ip.src, ip.srcPort, ip.dst, ip.dstPort)
         tcpOpened.incrementAndGet()
+        if (destinationsSince.size < 64) destinationsSince.add(ip.dst.contentHashCode())
         if (tcp.size >= MAX_TCP) evictOldestTcp()
         val refuse = try { !host.opened(flow) } catch (e: Exception) { false }
         if (refuse) {

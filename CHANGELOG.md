@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1 (draft)
+
+**From the 25 Dec report**
+- Full traffic mode no longer turns itself off because one app keeps retrying one dead server
+  (seen twice, at night, when little else was running). The safety net now also needs at
+  least 4 different servers to fail. The activity log says how many servers were tried.
+- Encrypted lookups: the report now counts every kind of error per server
+  (`encryptedDns.errorCounts`, e.g. "9.9.9.9: HTTP 505"), not only the last one.
+- The report shows Unseen's own processor time and uptime (`processUse`), to judge battery use.
+
 ## 0.7.0 (draft)
 
 **Full traffic mode (experimental, off by default)**

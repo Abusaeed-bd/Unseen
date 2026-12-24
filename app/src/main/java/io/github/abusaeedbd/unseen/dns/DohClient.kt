@@ -46,6 +46,18 @@ object DohClient {
     val whileResting = AtomicInteger(0)
     /** The last error, for the report (e.g. "8.8.8.8: SocketTimeoutException"). */
     @Volatile var lastError: String? = null
+    /** How often each kind of error happened, e.g. "9.9.9.9: HTTP 505" (for the report). */
+    private val errorCounts = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+
+    fun errorSummary(): Map<String, Int> = errorCounts.mapValues { it.value.get() }
+
+    private fun noteError(server: String, what: String) {
+        val text = server.substringAfter("//").substringBefore("/") + ": " + what
+        lastError = text
+        if (errorCounts.size < 40 || errorCounts.containsKey(text)) {
+            errorCounts.getOrPut(text) { AtomicInteger() }.incrementAndGet()
+        }
+    }
 
     /** Old name kept for the report: everything that went the plain way. */
     val fellBack: AtomicInteger get() = AtomicInteger(failed.get() + whileResting.get())
@@ -71,7 +83,7 @@ object DohClient {
             val answer = try {
                 post(server, query)
             } catch (e: Exception) {
-                lastError = server.substringAfter("//").substringBefore("/") + ": " + e.javaClass.simpleName
+                noteError(server, e.javaClass.simpleName)
                 null
             }
             if (answer != null && answer.size >= 12) {
@@ -103,7 +115,7 @@ object DohClient {
             conn.setFixedLengthStreamingMode(query.size)
             conn.outputStream.use { it.write(query) }
             if (conn.responseCode != 200) {
-                lastError = server.substringAfter("//").substringBefore("/") + ": HTTP " + conn.responseCode
+                noteError(server, "HTTP " + conn.responseCode)
                 return null
             }
             return conn.inputStream.use { input ->

@@ -894,9 +894,12 @@ class UnseenVpnService : VpnService() {
         val connected = eng.tcpConnected.get()
         val newOpened = opened - watchOpened
         val newConnected = connected - watchConnected
+        val distinct = eng.takeDistinctDestinations()
         watchOpened = opened
         watchConnected = connected
-        if (newOpened < 15 || newConnected > 0 || !underlyingNetworkWorks()) {
+        // Several different servers must all fail: one app retrying one dead server (common at
+        // night, when little else is running) is not a reason to switch the mode off.
+        if (newOpened < 15 || distinct < 4 || newConnected > 0 || !underlyingNetworkWorks()) {
             badMinutes = 0
             return
         }
@@ -905,7 +908,7 @@ class UnseenVpnService : VpnService() {
         // example) and turning the mode off would not help.
         if (++badMinutes < 2) return
         badMinutes = 0
-        val details = "${newOpened} tried, ${eng.tcpFailed.get()} failed in total" +
+        val details = "${newOpened} tried to ${distinct} servers, ${eng.tcpFailed.get()} failed in total" +
             (eng.lastError?.let { ", last error: " + it.take(80) } ?: "")
         workers.execute {
             if (!internetReachableDirectly()) return@execute

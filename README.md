@@ -7,87 +7,88 @@ without turning off any app permissions, so your apps keep working.
 
 ## How it works
 
-Unseen runs a small VPN **on your phone only**. It does not send your traffic
-to any server. It only looks at DNS lookups (the "address book" requests apps
-make before they connect):
+Unseen runs a small VPN **on your phone only**. It does not send your traffic to any server.
+It looks at DNS lookups (the "address book" requests apps make before they connect):
 
-- Request for a known tracker (for example `app-measurement.com`, `appsflyer.com`)
-  → answered with `0.0.0.0`, so the app can't reach it.
-- Anything else → passed to a normal DNS server (1.1.1.1, then 8.8.8.8).
+- Request for a known tracker, ad or scam server (for example `app-measurement.com`) → answered
+  as "not found", so the app can't reach it.
+- Anything else → sent on to a public DNS server over HTTPS (Cloudflare, Google, Quad9), and
+  over normal DNS if those fail, so browsing never stalls.
 
-All other internet traffic goes out directly, as usual.
+All other internet traffic goes out directly, as usual. The optional **full traffic mode**
+(experimental, off by default) also sees connections made without a lookup.
 
-## Features (v0.4.0)
+## Features (v0.7.0)
 
-**Protection**
+**Blocking**
+
 - One-tap protection on/off, plus a Quick Settings tile
-- Blocks trackers (built in), ads (~78,000 domains), scam/phishing/malware sites and,
-  optionally, gambling sites. The lists update daily.
-- Spots fake bKash / Nagad pages and warns you with a notification
-- "Pause for 10 minutes" for banking apps; protection comes back by itself
-- Pause protection for a single app; allow a single site if blocking it broke something
+- Blocks trackers (built in), ads (~78,000 domains), scam/phishing/malware sites and, optionally,
+  gambling sites. The lists update daily.
+- Hidden trackers behind a site's own address (CNAME cloaking) are caught
+- Apps that go around Unseen with their own private DNS are turned away (browsers keep their
+  own Secure DNS)
+- Phone makers' own data collection is blocked with per-brand lists (Xiaomi, OPPO / OnePlus /
+  Realme, Vivo, Samsung, Huawei); system update servers always go through
+- Encrypted lookups (DNS-over-HTTPS) with fallback to normal DNS
+- Pause protection for 10 minutes, for one app, or allow a single site; block internet for one
+  app; Night block for chosen apps
 - bKash, Nagad and Rocket are left out by default (they refuse to run with a VPN on)
-- Block internet for a single app (for offline games and tools)
-- Phone makers' own data collection (OPPO / OnePlus / Realme HeyTap, Xiaomi) is blocked
-- The phone's own virus scanner and permission manager are never blocked
 
-**Make my phone safe (v0.4)**
-- A safety score out of 100 from 12 checks: protection, scam blocking, risky apps,
-  Always-on, Private DNS, background running, ads, phone-maker tracking, gambling,
-  app lock, list freshness and notifications
-- "Fix everything Unseen can" turns on every in-app protection in one tap; the rest
-  each have a Fix button that opens the right Android screen
-- Short scam-awareness tips for Bangladesh (OTP/PIN, "sent by mistake" money,
-  hacked friends' links, casino bonuses, Accessibility, job and loan-app scams)
-- Bengali option (Overview, safety screen, tips and alerts for now)
-- Phone maker packs: Xiaomi, OPPO/Realme, Vivo, Samsung and Huawei phones download
-  hagezi's native tracker list for their brand (GPL-3.0)
-- Night block: chosen apps get no internet during the night hours you pick
-- Unusual-behaviour alert, at most once a day per app, when an app tries trackers
-  far more than its usual day
+**Full traffic mode (experimental)**
+
+- Every IPv4 and IPv6 connection goes through Unseen, so you see which app connected where,
+  also when it made no DNS lookup. Trackers reached that way are cut by their website name.
+- "Connections today" per app, kept in memory only
+- A safety net turns it off if connections stop getting through. It can slow the internet.
+
+**Scams and safety**
+
+- Scam message warnings from notifications (OTP requests, "sent by mistake" money, threats,
+  prizes, scam links), in the language of the message. Nothing is stored.
+- Link checker: paste a link, share a message to "Check link with Unseen", or scan a QR code
+- Look-alike banking and wallet apps (bKash, Nagad, Rocket, banks) in the Security check
+- Security check: apps with Accessibility, device admin, notification or keyboard access
+- Permission clean-up and a new-app scan for tracker/ad SDKs, with a Play Store link to the
+  Exodus Privacy report before installing
+- A safety score out of 100, with "Fix everything Unseen can" and a Fix button for the rest
+- App lock: fingerprint/PIN before protection can be turned off
+- Notices when the phone stops Unseen to save battery, and how to prevent it per brand
 
 **Awareness**
-- Today and last-7-days counts. When an app retries the same blocked server, repeats
-  within a minute count once, so the numbers stay honest
-- A careful estimate of data saved, and of money saved on mobile data, in taka, using
-  your own data pack's price
-- When Android doesn't say which app made a request, it is shown as "Probably <app>"
-  only if a single app contacted that server that day
-- For each app: which companies it tried to send data to, and why
-- A–F privacy grade per app (tracker companies + sensitive permissions)
-- Weekly report notification every Friday evening, and a "Share my week" image
 
-**Safety**
-- App lock: fingerprint/PIN before protection can be turned off or apps paused
-- Alert and history entry if protection is turned off from phone settings
-- Guide to Android's Always-on VPN
-- Notices when the phone stops Unseen to save battery, and shows how to prevent it
-  on Xiaomi, OPPO / OnePlus / Realme, Vivo, Tecno / Infinix, Samsung and Huawei
-- Security check: lists apps with Accessibility, device admin, notification or
-  keyboard access, and marks the ones worth a look
-- Link checker: paste a link, or share a message to "Check link with Unseen", to see
-  whether it is a known scam before opening it
+- Today and last-7-days counts; which companies each app tried to send data to, and why
+- A–F privacy grade per app
+- "How free apps earn": ads, tracking code, the advertising ID, and the week by kind
+- Last night: which apps used data while you slept, with Block at night
+- Weekly report notification, "Share my week" image, and an Export report for bug reports
+- Estimate of data and money saved, in taka, using your own data pack's price
+- Simple mode for family: big status and four big buttons
+- English and Bengali
 
 ## Known limits
 
-- If **Private DNS** is set to a specific provider in Android settings, Unseen
-  can't see DNS. The app shows a warning; set Private DNS to *Automatic* or *Off*.
+- If **Private DNS** is set to a specific provider in Android settings, Unseen can't see DNS.
+  The app shows a warning; set Private DNS to *Automatic* or *Off*.
 - Only one VPN can run at a time on Android.
-- Apps that use their own encrypted DNS can bypass DNS blocking.
-- Some phones stop background apps to save battery. Unseen tells you when this
-  happened and how to stop it, but can't prevent it on its own.
-- "Block internet for this app" works through DNS: apps that connect by IP address
-  can still get through.
+- Without full traffic mode, apps that connect straight to an IP address, or use their own
+  encrypted DNS that Unseen cannot recognise, can bypass DNS blocking.
+- Some phones stop background apps to save battery. Unseen tells you when this happened and
+  how to stop it, but can't prevent it on its own.
+- "Block internet for this app" works through DNS unless full traffic mode is on.
+- Full traffic mode is experimental and can slow the internet.
 
 ## Build
 
 Open the folder in Android Studio and press Run, or:
 
 ```
-./gradlew assembleDebug
+./gradlew assembleFullDebug
 ```
 
-The APK is in `app/build/outputs/apk/debug/`. Every push to `main` also builds
+There are two editions: **full** (GitHub Releases and F-Droid, everything including ad blocking)
+and **play** (for Google Play, whose rules don't allow blocking other apps' ads). The APK is in
+`app/build/outputs/apk/full/debug/`. Every push to `main` also builds
 the APK on GitHub Actions (see the **Actions** tab → latest run → *Artifacts*).
 
 Requires Android 10 or newer.
